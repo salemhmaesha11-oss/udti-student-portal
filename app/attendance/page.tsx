@@ -16,6 +16,7 @@ import CourseMaterialsPanel from '../components/CourseMaterialsPanel';
 import DegreeFourStudentManagement from '../components/DegreeFourStudentManagement';
 import SupportStaffManagement from '../components/SupportStaffManagement';
 import StudentIdChangeLockSettings from '../components/StudentIdChangeLockSettings';
+import ExamStaffManagement from '../components/ExamStaffManagement';
 
 type StudentRow = {
   id?: number | string;
@@ -63,7 +64,7 @@ type SupervisorStudentGrade = {
 
 type AttendanceStatus = 'pending' | 'present' | 'absent';
 type AbsenceReason = 'غياب مبرر' | 'غياب غير مبرر';
-type SupervisorFeature = 'attendance' | 'admin' | 'supervisors' | 'logs' | 'students' | 'create_student' | 'profile' | 'teacher_accounts' | 'teacher_management' | 'class_schedule' | 'feedback' | 'chat' | 'chat_support' | 'announcements' | 'course_lectures' | 'degree4_students' | 'support_tickets';
+type SupervisorFeature = 'attendance' | 'admin' | 'supervisors' | 'logs' | 'students' | 'create_student' | 'profile' | 'teacher_accounts' | 'teacher_management' | 'class_schedule' | 'feedback' | 'chat' | 'chat_support' | 'announcements' | 'course_lectures' | 'degree4_students' | 'support_tickets' | 'exam_staff';
 type StudentFeedback = {
   id: string;
   kind: 'complaint' | 'suggestion';
@@ -160,15 +161,6 @@ type AttendanceSessionDetailRecord = {
   absenceReason: string;
 };
 
-type SupervisorRow = {
-  'اسم المستخدم'?: string;
-  username?: string;
-  'كلمة المرور'?: string;
-  password?: string;
-  'الدرجة'?: string | number;
-  degree?: string | number;
-};
-
 const tableCandidates = {
   students: ['students'],
   attendance: ['الحضور'],
@@ -177,7 +169,6 @@ const tableCandidates = {
   supervisorWarnings: ['إنذارات المشرفين'],
 };
 
-const classOptions = ['أ', 'ب', 'ج', 'د'];
 const yearOptions = ['أولى', 'ثانية'];
 const scheduleDayOptions = ['الأحد', 'الأثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const allowedStudentClasses = ['أ', 'ب', 'ج', 'د'];
@@ -298,6 +289,8 @@ const normalizeSupervisorDegree = (value: unknown) => {
   const compact = text.replace(/الدرجة|درجة|درجه/g, '');
   const normalized = compact.replace(/[\-_]/g, '');
 
+  if (['exam', 'examstaff', 'exams', 'examemployee', 'امتحانات', 'امتحان', 'موظفامتحانات'].some((item) => normalized.includes(item))) return 'exam';
+
   if (['1', '١', 'one', 'first', 'اولى', 'الأولى', '1st', 'moderator', 'مودرييتور', 'monitor', 'مراقب', 'المودرييتور'].some((item) => normalized.includes(item))) return '1';
   if (['2', '٢', 'two', 'second', 'ثانية', 'الثانية', '2nd', 'supervisor', 'super', 'سوبر', 'سوبرفايزور', 'supervisor2', 'level2', 'فايزور', 'fayzor', 'fayzur', 'faizur'].some((item) => normalized.includes(item))) return '2';
   if (['3', '٣', 'three', 'third', 'ثالثة', 'الثالثة', '3rd', 'level3', 'supervisor3', 'senior', 'قائد', 'رئيس', 'adminlevel'].some((item) => normalized.includes(item))) return '3';
@@ -320,7 +313,7 @@ const resolveSupervisorDegreeFromRow = (row: Record<string, unknown>) => {
 
   for (const candidate of directCandidates) {
     const normalized = normalizeSupervisorDegree(candidate);
-    if (['1', '2', '3', '4'].includes(normalized)) return normalized;
+    if (['1', '2', '3', '4', 'exam'].includes(normalized)) return normalized;
   }
 
   for (const [key, value] of Object.entries(row)) {
@@ -330,7 +323,7 @@ const resolveSupervisorDegreeFromRow = (row: Record<string, unknown>) => {
     }
 
     const parsed = normalizeSupervisorDegree(value);
-    if (['1', '2', '3', '4'].includes(parsed)) return parsed;
+    if (['1', '2', '3', '4', 'exam'].includes(parsed)) return parsed;
   }
 
   return '3';
@@ -339,6 +332,7 @@ const resolveSupervisorDegreeFromRow = (row: Record<string, unknown>) => {
 const getSupervisorDegreeLabel = (degree: string) => {
   const normalized = normalizeSupervisorDegree(degree);
   if (normalizeText(degree).toLowerCase() === 'support') return 'قسم الدعم';
+  if (normalized === 'exam') return 'موظف الامتحانات';
   if (normalized === '1' || ['moderator', 'مودرييتور', 'monitor', 'مراقب'].includes(normalizeText(degree).replace(/\s+/g, '').toLowerCase())) return 'مودرييتور';
   if (normalized === '2' || ['supervisor', 'super', 'سوبر', 'سوبرفايزور'].includes(normalizeText(degree).replace(/\s+/g, '').toLowerCase())) return 'سوبر فيزور';
   if (normalized === '3' || ['fayzor', 'fayzur', 'فايزور', 'faizur'].includes(normalizeText(degree).replace(/\s+/g, '').toLowerCase())) return 'فايزور';
@@ -361,6 +355,8 @@ const getSupervisorFeatures = (degree: string): SupervisorFeature[] => {
   if (normalizedDegree === '1' || ['moderator', 'مودرييتور', 'monitor', 'مراقب', 'المودرييتور'].includes(lowerDegree)) {
     return ['admin', 'attendance', 'supervisors', 'logs', 'students', 'create_student', 'profile', 'teacher_accounts', 'teacher_management', 'class_schedule', 'feedback', 'chat', 'chat_support', 'announcements', 'course_lectures', 'support_tickets'];
   }
+
+  if (normalizedDegree === 'exam') return ['exam_staff', 'profile'];
 
   if (normalizedDegree === '2' || ['supervisor', 'سوبر', 'سوبرفايزور', 'super', 'supervisor2', 'fayzor', 'fayzur', 'فايزور', 'faizur'].includes(lowerDegree)) {
     return ['attendance', 'profile'];
@@ -405,8 +401,6 @@ const getAdminRecordId = (row: AdminRecord) => {
 
 const getAdminRecordDate = (row: AdminRecord) => String(getAdminRecordValue(row, ['التاريخ', 'started_at', 'created_at', 'date']) || '');
 
-const getAdminRecordSupervisor = (row: AdminRecord) => String(getAdminRecordValue(row, ['المشرف', 'اسم المشرف', 'supervisor', 'username']) || 'غير محدد');
-
 const getAdminRecordCourse = (row: AdminRecord) => {
   const directCourse = String(getAdminRecordValue(row, ['المادة', 'course', 'subject']) || '').trim();
   if (directCourse) return directCourse;
@@ -440,7 +434,7 @@ const loadAdminRecords = async () => {
   const studentRows: AdminRecord[] = [];
   for (let offset = 0; offset < studentIds.length; offset += 300) {
     const { data, error } = await supabase.from('students')
-      .select('"الرقم الجامعي", "اسم الطالب", "اسم الاب", "الكنية"')
+      .select('"الرقم الجامعي", "اسم الطالب", "اسم الاب", "الكنية", "السنه الدراسية", "الفئة"')
       .in('الرقم الجامعي', studentIds.slice(offset, offset + 300))
       .range(0, 299);
     if (error) throw error;
@@ -448,14 +442,20 @@ const loadAdminRecords = async () => {
   }
 
   const studentNames: Record<string, string> = {};
+  const studentYears: Record<string, string> = {};
+  const studentClasses: Record<string, string> = {};
   studentRows.forEach((student) => {
     const studentId = String(getAdminRecordValue(student, ['الرقم الجامعي', 'student_id', 'studentId', 'id'])).trim();
     if (studentId) studentNames[studentId] = getFullStudentName(student);
+    if (studentId) studentYears[studentId] = String(getAdminRecordValue(student, ['السنه الدراسية', 'year']) || '').trim();
+    if (studentId) studentClasses[studentId] = String(getAdminRecordValue(student, ['الفئة', 'class', 'class_name']) || '').trim();
   });
   return {
     attendance: Array.isArray(attendanceResult.data) ? attendanceResult.data as AdminRecord[] : [],
     warnings: Array.isArray(warningsResult.data) ? warningsResult.data as AdminRecord[] : [],
     studentNames,
+    studentYears,
+    studentClasses,
     supervisors: !supervisorsResult.error && Array.isArray(supervisorsResult.data)
       ? supervisorsResult.data as AdminRecord[]
       : [],
@@ -544,16 +544,6 @@ const deleteAdminAttendance = async (record: AdminRecord) => {
   return error ? { success: false, error: error.message } : { success: true };
 };
 
-const updateAdminWarning = async (warning: AdminRecord, details: string) => {
-  const warningId = getAdminRecordId(warning);
-  if (!warningId) return { success: false, error: 'لا يوجد معرف للإنذار' };
-  const idKey = adminIdCandidates.find((candidate) => String(warning[candidate] ?? '') === warningId) ?? 'warnig_id';
-  const updates: AdminRecord = { 'التفاصيل': details };
-  if (warning['السبب'] !== undefined) updates['السبب'] = details;
-  const { error } = await supabase.from('الإنذارات').update(updates).eq(idKey, warningId);
-  return error ? { success: false, error: error.message } : { success: true };
-};
-
 const updateAdminAttendance = async (record: AdminRecord, status: 'حاضر' | 'غائب', absenceDetails = '') => {
   const recordId = getAdminRecordId(record);
   if (!recordId) return { success: false, error: 'لا يوجد معرف لسجل الحضور' };
@@ -569,18 +559,6 @@ const updateAdminAttendance = async (record: AdminRecord, status: 'حاضر' | '
   if (!Object.keys(updates).length) return { success: false, error: 'جدول الحضور لا يحتوي حقول تعديل الحالة' };
 
   const { error } = await supabase.from('الحضور').update(updates).eq(idKey, recordId);
-  return error ? { success: false, error: error.message } : { success: true };
-};
-
-const createSupervisorWarning = async (username: string, degree: string, details: string, issuer: string) => {
-  const { error } = await supabase.from(tableCandidates.supervisorWarnings[0]).insert([{
-    'اسم المستخدم': username,
-    'الدرجة': degree,
-    'التفاصيل': details,
-    'أنشأه': issuer,
-    'التاريخ': new Date().toISOString().split('T')[0],
-    'الوقت': new Date().toLocaleTimeString('en-GB', { hour12: false }),
-  }]);
   return error ? { success: false, error: error.message } : { success: true };
 };
 
@@ -646,28 +624,11 @@ const getSupervisorCredentials = (row: Record<string, unknown>) => {
   };
 };
 
-const normalizeYearValue = (value: unknown) => {
-  const text = normalizeText(value).toLowerCase();
-  const cleaned = text.replace(/[_\-\s]/g, '').replace(/السنة|سنة|الدراسية|دراسية/g, '');
-
-  if (/اول|first|1/.test(cleaned) && !/ثان|second|2/.test(cleaned)) return 'أولى';
-  if (/ثان|second|2/.test(cleaned)) return 'ثانية';
-  return cleaned || 'غير محدد';
-};
-
 const normalizeClassValue = (value: unknown) => {
   const text = normalizeText(value).toLowerCase().replace(/[_\-\s]/g, '');
   const cleaned = text.replace(/فئة|class/g, '').trim();
   return cleaned || 'غير محدد';
 };
-
-function readStudentField(student: StudentRow, keys: string[]) {
-  for (const key of keys) {
-    const value = student[key as keyof StudentRow];
-    if (value !== undefined && value !== null && value !== '') return value;
-  }
-  return undefined;
-}
 
 const getSupabaseErrorText = (error: unknown) => {
   if (error instanceof Error) return error.message;
@@ -956,7 +917,6 @@ const stripAutoGeneratedWarningIds = (payload: Record<string, unknown>) => {
 
 const findSupervisorLogin = async (username: string, password: string) => {
   const tableName = 'المشرفين';
-  const normalizedInputUser = normalizeSupervisorValue(username);
   const normalizedInputPassword = normalizeSupervisorValue(password);
 
   const usernameColumns = ['اسم المستخدم', 'username', 'اسم_المستخدم', 'user_name'];
@@ -978,8 +938,8 @@ const findSupervisorLogin = async (username: string, password: string) => {
     const rawPassword = row['كلمة المرور'] ?? row.password ?? row['password'] ?? row['كلمة_المرور'] ?? row['pass'] ?? '';
     const rawDegree = row['الدرجة'] ?? row.degree ?? row['degree'] ?? row['درجه'] ?? row['rank'] ?? '';
     const degreeValue = getSupervisorDegree(row);
-    const isAllowedDegree = ['1', '2', '3', '4'].includes(degreeValue)
-      || ['moderator', 'مودرييتور', 'monitor', 'مراقب', 'supervisor', 'سوبر', 'فايزور', 'faizur', 'fayzor', 'supervisor4'].includes(normalizeText(rawDegree).replace(/\s+/g, '').toLowerCase());
+    const isAllowedDegree = ['1', '2', '3', '4', 'exam'].includes(degreeValue)
+      || ['moderator', 'مودرييتور', 'monitor', 'مراقب', 'supervisor', 'سوبر', 'فايزور', 'faizur', 'fayzor', 'supervisor4', 'exam', 'examstaff', 'exams', 'امتحانات', 'امتحان'].includes(normalizeText(rawDegree).replace(/\s+/g, '').toLowerCase());
 
     if (normalizeSupervisorValue(rawPassword) !== normalizedInputPassword) return { match: false, reason: 'password', row, tableName };
     if (!isAllowedDegree) return { match: false, reason: 'degree', row, expectedDegree: rawDegree, tableName };
@@ -1378,8 +1338,9 @@ export default function AttendancePage() {
   const [activeSession, setActiveSession] = useState<RecentAttendanceSession | null>(null);
   const [selectedSessionDetails, setSelectedSessionDetails] = useState<{ session: RecentAttendanceSession; records: AttendanceSessionDetailRecord[] } | null>(null);
   const [sessionDetailsLoading, setSessionDetailsLoading] = useState(false);
-  const [attendanceExportScope, setAttendanceExportScope] = useState<'all' | 'course' | 'session'>('all');
+  const [attendanceExportScope, setAttendanceExportScope] = useState<'all' | 'course' | 'date' | 'session'>('all');
   const [attendanceExportCourse, setAttendanceExportCourse] = useState('');
+  const [attendanceExportDate, setAttendanceExportDate] = useState('');
   const [attendanceExportSessionId, setAttendanceExportSessionId] = useState('');
   const [attendanceExporting, setAttendanceExporting] = useState(false);
   const [attendanceSnapshotHydrated, setAttendanceSnapshotHydrated] = useState(false);
@@ -1456,8 +1417,8 @@ export default function AttendancePage() {
   const [adminAttendance, setAdminAttendance] = useState<AdminRecord[]>([]);
   const [adminWarnings, setAdminWarnings] = useState<AdminRecord[]>([]);
   const [adminStudentNames, setAdminStudentNames] = useState<Record<string, string>>({});
-  const [adminSupervisors, setAdminSupervisors] = useState<AdminRecord[]>([]);
-  const [adminSupervisorWarnings, setAdminSupervisorWarnings] = useState<AdminRecord[]>([]);
+  const [adminStudentYears, setAdminStudentYears] = useState<Record<string, string>>({});
+  const [adminStudentClasses, setAdminStudentClasses] = useState<Record<string, string>>({});
   const [supervisorRecords, setSupervisorRecords] = useState<AdminRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminRecord[]>([]);
   const [auditLogNextOffset, setAuditLogNextOffset] = useState<number | null>(null);
@@ -1521,10 +1482,9 @@ export default function AttendancePage() {
   const [adminCourseFilter, setAdminCourseFilter] = useState('');
   const [adminDateFrom, setAdminDateFrom] = useState('');
   const [adminDateTo, setAdminDateTo] = useState('');
-  const [adminRecordType, setAdminRecordType] = useState<'all' | 'attendance' | 'warnings'>('all');
-  const [selectedAdminStudentId, setSelectedAdminStudentId] = useState('');
-  const [selectedAdminAttendanceKey, setSelectedAdminAttendanceKey] = useState('');
-  const [selectedAdminWarningKey, setSelectedAdminWarningKey] = useState('');
+  const [adminYearFilter, setAdminYearFilter] = useState('');
+  const [adminClassFilter, setAdminClassFilter] = useState('');
+  const [adminRecordType, setAdminRecordType] = useState<'all' | 'present' | 'absent'>('all');
   const [studentDirectory, setStudentDirectory] = useState<StudentRow[]>([]);
   const [studentDirectoryTotalCount, setStudentDirectoryTotalCount] = useState(0);
   const [studentDirectoryPage, setStudentDirectoryPage] = useState(0);
@@ -1830,6 +1790,10 @@ export default function AttendancePage() {
       setNotice('اختر المادة التي تريد تنزيل جلساتها.');
       return;
     }
+    if (attendanceExportScope === 'date' && !attendanceExportDate) {
+      setNotice('اختر التاريخ الذي تريد تنزيل جلساته.');
+      return;
+    }
     if (attendanceExportScope === 'session' && !attendanceExportSessionId) {
       setNotice('اختر الجلسة التي تريد تنزيلها.');
       return;
@@ -1844,6 +1808,7 @@ export default function AttendancePage() {
           action: 'export',
           scope: attendanceExportScope,
           course: attendanceExportCourse,
+          date: attendanceExportDate,
           sessionId: attendanceExportSessionId,
           username: supervisorUsername,
           password: supervisorPassword,
@@ -1890,6 +1855,14 @@ export default function AttendancePage() {
       const workbook = new ExcelJS.Workbook();
       workbook.creator = 'بوابة المعهد التقاني لطب الأسنان';
       workbook.created = new Date();
+      const logoResponse = await fetch('/institute-logo.png');
+      if (!logoResponse.ok) throw new Error('تعذر تحميل شعار المعهد للتصدير.');
+      const logoImageId = workbook.addImage({
+        buffer: await logoResponse.arrayBuffer(),
+        extension: 'png',
+      });
+      const selectedCourses = [...new Set(sessions.map((session) => session.course))].join('، ');
+      const instituteUrl = 'https://my-dti.netlify.app/attendance';
       const summarySheet = workbook.addWorksheet('ملخص الجلسات', {
         views: [{ state: 'frozen', ySplit: 1, rightToLeft: true }],
         pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1 },
@@ -1921,6 +1894,57 @@ export default function AttendancePage() {
         { header: 'تفاصيل الغياب', key: 'absenceReason', width: 24 },
       ];
 
+      const studentSummarySheet = workbook.addWorksheet('ملخص الطلاب', {
+        views: [{ state: 'frozen', ySplit: 1, rightToLeft: true }],
+        pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1 },
+      });
+      studentSummarySheet.columns = [
+        { header: 'التسلسل', key: 'sequence', width: 12 },
+        { header: 'اسم الطالب', key: 'studentName', width: 30 },
+        { header: 'الرقم الجامعي', key: 'studentId', width: 18 },
+        { header: 'السنة الدراسية', key: 'year', width: 16 },
+        { header: 'الفئة', key: 'className', width: 14 },
+        { header: 'عدد الحضور', key: 'present', width: 16 },
+        { header: 'عدد الغياب', key: 'absent', width: 16 },
+      ];
+
+      for (const worksheet of [summarySheet, recordsSheet, studentSummarySheet]) {
+        worksheet.insertRows(1, [[], [], [], []]);
+        const lastColumn = worksheet === summarySheet ? 'H' : worksheet === recordsSheet ? 'I' : 'G';
+        worksheet.mergeCells(`B1:${lastColumn}1`);
+        worksheet.mergeCells(`B2:${lastColumn}2`);
+        worksheet.mergeCells(`B3:${lastColumn}3`);
+        worksheet.mergeCells(`B4:${lastColumn}4`);
+        worksheet.getCell('B1').value = 'تفقدات الحضور والغياب';
+        worksheet.getCell('B2').value = 'المعهد التقاني لطب الأسنان';
+        worksheet.getCell('B3').value = `المادة: ${selectedCourses || 'جميع المواد'}`;
+        worksheet.getCell('B4').value = 'جامعة اللاذقية';
+        worksheet.addImage(logoImageId, {
+          tl: { col: 0, row: 0 },
+          ext: { width: 68, height: 68 },
+        });
+        worksheet.getRow(1).height = 34;
+        worksheet.getRow(2).height = 26;
+        worksheet.getRow(3).height = 24;
+        worksheet.getRow(4).height = 24;
+        for (const rowNumber of [1, 2, 3, 4]) {
+          const cell = worksheet.getCell(`B${rowNumber}`);
+          cell.font = {
+            name: 'Arial',
+            size: rowNumber === 1 ? 16 : rowNumber === 2 ? 14 : 12,
+            bold: true,
+            color: { argb: 'FF514326' },
+          };
+          cell.alignment = {
+            horizontal: 'center',
+            vertical: 'middle',
+            readingOrder: 'rtl',
+          };
+        }
+        worksheet.headerFooter.oddFooter = `&Cجميع الحقوق محفوظة - بوابة المعهد التقاني لطب الأسنان - ${instituteUrl}`;
+        worksheet.pageSetup.printTitlesRow = '5:5';
+      }
+
       for (const session of sessions) {
         const sessionRecords = (recordsBySession.get(session.id) ?? [])
           .slice()
@@ -1950,17 +1974,33 @@ export default function AttendancePage() {
             absenceReason: record.absenceReason,
           });
         }
+
+        const sortedStudentSummary = [...adminStudentSummary].sort((first, second) =>
+          first.name.localeCompare(second.name, 'ar', { sensitivity: 'base' })
+          || first.studentId.localeCompare(second.studentId, 'ar')
+        );
+        sortedStudentSummary.forEach((student, index) => {
+          studentSummarySheet.addRow({
+            sequence: index + 1,
+            studentName: student.name,
+            studentId: student.studentId,
+            year: student.year,
+            className: student.className,
+            present: student.present,
+            absent: student.absent,
+          });
+        });
       }
 
       for (const worksheet of [summarySheet, recordsSheet]) {
-        worksheet.getRow(1).height = 30;
-        worksheet.getRow(1).eachCell((cell) => {
+        worksheet.getRow(5).height = 30;
+        worksheet.getRow(5).eachCell((cell) => {
           cell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB99A5A' } };
           cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         });
         worksheet.eachRow((row, rowNumber) => {
-          if (rowNumber === 1) return;
+          if (rowNumber === 5) return;
           row.height = 24;
           row.eachCell((cell) => {
             cell.font = { name: 'Arial', size: 11, color: { argb: 'FF312B20' } };
@@ -1969,8 +2009,8 @@ export default function AttendancePage() {
           });
         });
         worksheet.autoFilter = {
-          from: 'A1',
-          to: `${worksheet === summarySheet ? 'H' : 'I'}1`,
+          from: 'A5',
+          to: `${worksheet === summarySheet ? 'H' : worksheet === recordsSheet ? 'I' : 'G'}5`,
         };
       }
 
@@ -1980,7 +2020,11 @@ export default function AttendancePage() {
       const link = document.createElement('a');
       const exportLabel = attendanceExportScope === 'session'
         ? `${sessions[0].course}-${sessions[0].sessionDate}-${sessions[0].classValue}`
-        : attendanceExportScope === 'course' ? attendanceExportCourse : 'كل-المواد';
+        : attendanceExportScope === 'course'
+          ? attendanceExportCourse
+          : attendanceExportScope === 'date'
+            ? attendanceExportDate
+            : 'كل-المواد';
       const safeExportLabel = exportLabel.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/\s+/g, '-');
       link.href = url;
       link.download = `جلسات-الحضور-${safeExportLabel}.xlsx`;
@@ -1992,6 +2036,110 @@ export default function AttendancePage() {
     } catch (error) {
       console.error('Attendance sessions export failed:', error);
       setNotice(error instanceof Error ? error.message : 'تعذر تنزيل جلسات الحضور.');
+    } finally {
+      setAttendanceExporting(false);
+    }
+  };
+
+  const printAttendanceSessions = async () => {
+    if (supervisorDegree !== '1') return;
+    if (attendanceExportScope === 'course' && !attendanceExportCourse) {
+      setNotice('اختر المادة التي تريد طباعة جلساتها.');
+      return;
+    }
+    if (attendanceExportScope === 'date' && !attendanceExportDate) {
+      setNotice('اختر التاريخ الذي تريد طباعة جلساته.');
+      return;
+    }
+    if (attendanceExportScope === 'session' && !attendanceExportSessionId) {
+      setNotice('اختر الجلسة التي تريد طباعة كشفها.');
+      return;
+    }
+    setAttendanceExporting(true);
+    try {
+      const response = await fetch('/api/supervisor/attendance-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'export',
+          scope: attendanceExportScope,
+          course: attendanceExportCourse,
+          date: attendanceExportDate,
+          sessionId: attendanceExportSessionId,
+          username: supervisorUsername,
+          password: supervisorPassword,
+        }),
+      });
+      const result = await response.json() as {
+        success?: boolean;
+        error?: string;
+        sessions?: Record<string, unknown>[];
+        records?: Record<string, unknown>[];
+      };
+      if (!response.ok || !result.success) throw new Error(result.error || 'تعذر تجهيز كشف الحضور.');
+      const sessions = (result.sessions ?? []).map(normalizeSessionRow).filter((session): session is RecentAttendanceSession => Boolean(session));
+      if (!sessions.length) {
+        setNotice('لا توجد جلسات محفوظة ضمن نطاق الطباعة المحدد.');
+        return;
+      }
+      const recordsBySession = new Map<string, AttendanceSessionDetailRecord[]>();
+      (result.records ?? []).forEach((rawRecord) => {
+        const sessionId = normalizeText(rawRecord.session_id ?? rawRecord['معرف الجلسة']);
+        if (!sessionId) return;
+        const records = recordsBySession.get(sessionId) ?? [];
+        records.push({
+          studentId: normalizeText(rawRecord['الرقم الجامعي'] ?? rawRecord.student_id),
+          studentName: normalizeText(rawRecord['اسم الطالب'] ?? rawRecord.student_name),
+          status: normalizeText(rawRecord['الحالة'] ?? rawRecord.status),
+          time: normalizeText(rawRecord['الوقت'] ?? rawRecord.time),
+          absenceReason: normalizeText(rawRecord['تفاصيل الغياب'] ?? rawRecord['التفاصيل'] ?? rawRecord.details),
+        });
+        recordsBySession.set(sessionId, records);
+      });
+      const printWindow = window.open('', '_blank', 'width=1000,height=760');
+      if (!printWindow) {
+        setNotice('اسمح بالنوافذ المنبثقة ثم أعد محاولة الطباعة.');
+        return;
+      }
+      const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      } as Record<string, string>)[character] ?? character);
+      const sessionSections = sessions.map((session) => {
+        const records = (recordsBySession.get(session.id) ?? []).slice()
+          .sort((first, second) => first.studentName.localeCompare(second.studentName, 'ar'));
+        const present = records.filter((record) => ['حاضر', 'present'].includes(record.status.trim().toLocaleLowerCase())).length;
+        const absent = records.filter((record) => ['غائب', 'absent'].includes(record.status.trim().toLocaleLowerCase())).length;
+        const rows = records.map((record, index) => {
+          const status = ['حاضر', 'present'].includes(record.status.trim().toLocaleLowerCase())
+            ? 'حاضر'
+            : ['غائب', 'absent'].includes(record.status.trim().toLocaleLowerCase()) ? 'غياب' : record.status;
+          return `<tr><td>${index + 1}</td><td>${escapeHtml(record.studentName || record.studentId)}</td><td>${escapeHtml(record.studentId)}</td><td>${escapeHtml(status)}</td><td>${escapeHtml(record.time)}</td><td>${escapeHtml(record.absenceReason)}</td></tr>`;
+        }).join('');
+        return `<section class="session-page">
+          <div class="session-meta"><span><b>المادة:</b> ${escapeHtml(session.course)}</span><span><b>الفئة:</b> ${escapeHtml(session.classValue)}</span><span><b>التاريخ:</b> ${escapeHtml(session.sessionDate)}</span><span><b>المشرف:</b> ${escapeHtml(session.supervisor)}</span></div>
+          <div class="summary"><div>إجمالي الطلاب<strong>${records.length}</strong></div><div>الحضور<strong>${present}</strong></div><div>الغياب<strong>${absent}</strong></div></div>
+          <table><thead><tr><th>التسلسل</th><th>اسم الطالب</th><th>الرقم الجامعي</th><th>الحالة</th><th>وقت التسجيل</th><th>تفاصيل الغياب</th></tr></thead><tbody>${rows || '<tr><td colspan="6">لا توجد سجلات لهذه الجلسة.</td></tr>'}</tbody></table>
+        </section>`;
+      }).join('');
+      printWindow.document.open();
+      printWindow.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تفقدات الحضور والغياب</title><style>
+        @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{margin:0;color:#29251d;font-family:Arial,sans-serif}header{text-align:center;border-bottom:3px solid #b99a5a;padding:8px 0 14px}header img{width:78px;height:78px;object-fit:contain}h1{margin:6px 0 2px;font-size:21px;color:#514326}header p{margin:0;color:#74684f}.session-page{page-break-after:always;margin-top:18px}.session-page:last-child{page-break-after:auto}.session-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.summary{display:flex;gap:10px;margin:12px 0}.summary div{flex:1;text-align:center;border:1px solid #d9c99f;padding:8px}.summary strong{display:block;font-size:20px;color:#514326}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cfc7b5;padding:7px;text-align:right}th{background:#f0e8d5;color:#514326}tbody tr:nth-child(even){background:#faf8f2}footer{margin-top:18px;text-align:left;color:#74684f;font-size:11px}
+      </style></head><body><header><img src="https://my-dti.netlify.app/institute-logo.png" alt="شعار المعهد"><h1>المعهد التقاني لطب الأسنان</h1><p>جامعة اللاذقية - تفقدات الحضور والغياب</p></header>${sessionSections}<footer>بوابة المعهد: ${escapeHtml('https://my-dti.netlify.app/attendance')} · تم استخراج التقرير في ${escapeHtml(new Date().toLocaleString('ar-SY'))}</footer></body></html>`);
+      printWindow.document.close();
+      const printWhenReady = () => {
+        printWindow.focus();
+        printWindow.print();
+      };
+      const logo = printWindow.document.querySelector('img');
+      if (logo && !logo.complete) {
+        logo.addEventListener('load', printWhenReady, { once: true });
+        logo.addEventListener('error', printWhenReady, { once: true });
+      } else {
+        window.setTimeout(printWhenReady, 100);
+      }
+    } catch (error) {
+      console.error('Attendance sessions print failed:', error);
+      setNotice(error instanceof Error ? error.message : 'تعذر تجهيز كشف الطباعة.');
     } finally {
       setAttendanceExporting(false);
     }
@@ -2056,7 +2204,7 @@ export default function AttendancePage() {
         </head>
         <body>
           <header>
-            <img src="${escapeHtml(`${window.location.origin}/institute-logo.png`)}" alt="شعار المعهد">
+            <img src="https://my-dti.netlify.app/institute-logo.png" alt="شعار المعهد">
             <h1>المعهد التقاني لطب الأسنان</h1>
             <p>جامعة اللاذقية - كشف حضور وغياب</p>
           </header>
@@ -2147,8 +2295,8 @@ export default function AttendancePage() {
       setAdminAttendance(records.attendance);
       setAdminWarnings(records.warnings);
       setAdminStudentNames(records.studentNames);
-      setAdminSupervisors(records.supervisors);
-      setAdminSupervisorWarnings(records.supervisorWarnings);
+      setAdminStudentYears(records.studentYears);
+      setAdminStudentClasses(records.studentClasses);
       setSupervisorRecords(records.supervisors);
     } catch (error) {
       setNotice(`تعذر تحميل بيانات لوحة الإدارة: ${getSupabaseErrorText(error)}`);
@@ -2862,12 +3010,6 @@ export default function AttendancePage() {
     }
   };
 
-  const sanitizedStudentUpdatePayload = (payload: Record<string, string>) => {
-    return Object.fromEntries(
-      Object.entries(payload).filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '')
-    );
-  };
-
   const handleOpenStudentEditor = (student: StudentRow) => {
     const selectedStudentId = getStudentIdentifier(student);
     if (!selectedStudentId) {
@@ -3279,6 +3421,14 @@ export default function AttendancePage() {
     const studentId = String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])).trim();
     return adminStudentNames[studentId] || getFullStudentName(record);
   };
+  const getAdminStudentYear = (record: AdminRecord) => {
+    const studentId = String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])).trim();
+    return adminStudentYears[studentId] || String(getAdminRecordValue(record, ['السنه الدراسية', 'year']) || '').trim();
+  };
+  const getAdminStudentClass = (record: AdminRecord) => {
+    const studentId = String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])).trim();
+    return adminStudentClasses[studentId] || String(getAdminRecordValue(record, ['الفئة', 'class', 'class_name']) || '').trim();
+  };
   const filteredAdminAttendance = useMemo(() => adminAttendance.filter((record) => {
     const searchable = [
       getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId']),
@@ -3290,8 +3440,10 @@ export default function AttendancePage() {
     return (!normalizedAdminSearch || searchable.includes(normalizedAdminSearch))
       && (!adminCourseFilter || course === adminCourseFilter)
       && (!adminDateFrom || date >= adminDateFrom)
-      && (!adminDateTo || date <= adminDateTo);
-  }), [adminAttendance, normalizedAdminSearch, adminCourseFilter, adminDateFrom, adminDateTo, adminStudentNames]);
+      && (!adminDateTo || date <= adminDateTo)
+      && (!adminYearFilter || getAdminStudentYear(record) === adminYearFilter)
+      && (!adminClassFilter || getAdminStudentClass(record) === adminClassFilter);
+  }), [adminAttendance, normalizedAdminSearch, adminCourseFilter, adminDateFrom, adminDateTo, adminYearFilter, adminClassFilter, adminStudentNames, adminStudentYears, adminStudentClasses]);
 
   const filteredAdminWarnings = useMemo(() => adminWarnings.filter((record) => {
     const searchable = [
@@ -3305,13 +3457,65 @@ export default function AttendancePage() {
     return (!normalizedAdminSearch || searchable.includes(normalizedAdminSearch))
       && (!adminCourseFilter || course === adminCourseFilter)
       && (!adminDateFrom || date >= adminDateFrom)
-      && (!adminDateTo || date <= adminDateTo);
-  }), [adminWarnings, normalizedAdminSearch, adminCourseFilter, adminDateFrom, adminDateTo, adminStudentNames]);
+      && (!adminDateTo || date <= adminDateTo)
+      && (!adminYearFilter || getAdminStudentYear(record) === adminYearFilter)
+      && (!adminClassFilter || getAdminStudentClass(record) === adminClassFilter);
+  }), [adminWarnings, normalizedAdminSearch, adminCourseFilter, adminDateFrom, adminDateTo, adminYearFilter, adminClassFilter, adminStudentNames, adminStudentYears, adminStudentClasses]);
 
   const adminStudentIds = useMemo(() => Array.from(new Set([
     ...filteredAdminAttendance,
     ...filteredAdminWarnings,
   ].map((record) => String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId']))).filter(Boolean))), [filteredAdminAttendance, filteredAdminWarnings]);
+
+  const adminCombinedRecords = useMemo(() => [
+    ...filteredAdminAttendance.map((record) => {
+      const rawStatus = String(getAdminRecordValue(record, ['الحالة', 'status']) ?? '').toLocaleLowerCase();
+      return {
+        record,
+        kind: 'attendance' as const,
+        status: ['غائب', 'غياب', 'غياب مبرر', 'غياب غير مبرر', 'absent'].includes(rawStatus)
+          ? 'غائب' as const
+          : 'حاضر' as const,
+      };
+    }),
+    ...filteredAdminWarnings.map((record) => ({ record, kind: 'warning' as const, status: 'غائب' as const })),
+  ].filter((item) => adminRecordType === 'all'
+    || (adminRecordType === 'present' && item.status === 'حاضر')
+    || (adminRecordType === 'absent' && item.status === 'غائب')), [
+    filteredAdminAttendance,
+    filteredAdminWarnings,
+    adminRecordType,
+  ]);
+
+  const adminStudentSummary = useMemo(() => adminStudentIds.map((studentId) => {
+    const source = [...filteredAdminAttendance, ...filteredAdminWarnings]
+      .find((record) => String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])) === studentId);
+    const attendanceRows = filteredAdminAttendance.filter((record) =>
+      String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])) === studentId);
+    const warningRows = filteredAdminWarnings.filter((record) =>
+      String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])) === studentId);
+    const present = attendanceRows.filter((record) =>
+      ['حاضر', 'present'].includes(String(getAdminRecordValue(record, ['الحالة', 'status']) || '').toLocaleLowerCase())).length;
+    const absent = attendanceRows.filter((record) =>
+      ['غائب', 'absent'].includes(String(getAdminRecordValue(record, ['الحالة', 'status']) || '').toLocaleLowerCase())).length
+      + warningRows.length;
+    return {
+      studentId,
+      name: getAdminStudentName(source ?? {}),
+      year: source ? getAdminStudentYear(source) : '',
+      className: source ? getAdminStudentClass(source) : '',
+      present,
+      absent,
+    };
+  }).sort((first, second) =>
+    first.name.localeCompare(second.name, 'ar', { sensitivity: 'base' })
+    || first.studentId.localeCompare(second.studentId, 'ar')
+  ), [adminStudentIds, filteredAdminAttendance, filteredAdminWarnings, adminStudentNames, adminStudentYears, adminStudentClasses]);
+
+  const getAdminAbsenceCount = (record: AdminRecord) => {
+    const studentId = String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])).trim();
+    return adminStudentSummary.find((student) => student.studentId === studentId)?.absent ?? 0;
+  };
 
   const studentClassOptions = useMemo(() => {
     const options = new Set<string>(['بدون فئة', 'أ', 'ب', 'ج', 'د']);
@@ -3392,13 +3596,6 @@ export default function AttendancePage() {
     });
   }, [auditLogs, auditLogSearch, auditLogUserType, auditLogActionType]);
 
-  const selectedStudentAttendance = selectedAdminStudentId
-    ? filteredAdminAttendance.filter((record) => String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])) === selectedAdminStudentId)
-    : [];
-  const selectedStudentWarnings = selectedAdminStudentId
-    ? filteredAdminWarnings.filter((record) => String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])) === selectedAdminStudentId)
-    : [];
-
   const handleWarningToAttendance = async (warning: AdminRecord) => {
     setAdminLoading(true);
     const attendanceResult = await insertAdminAttendance({ ...warning, 'اسم الطالب': getAdminStudentName(warning) }, supervisorUsername);
@@ -3423,44 +3620,6 @@ export default function AttendancePage() {
     await refreshAdminData();
   };
 
-  const handleAttendanceToWarning = async (record: AdminRecord) => {
-    if (!window.confirm(`هل تريد تحويل حضور الطالب ${getAdminStudentName(record)} إلى إنذار غياب؟`)) return;
-    setAdminLoading(true);
-
-    const student: StudentRow = {
-      'الرقم الجامعي': String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId']) || ''),
-      'اسم الطالب': getAdminStudentName(record),
-      'الفئة': String(getAdminRecordValue(record, ['الفئة', 'class', 'class_name']) || 'غير محدد'),
-    };
-    const warningSaved = await saveWarningRecord(
-      student,
-      getAdminRecordCourse(record) || 'غير محددة',
-      String(getAdminRecordValue(record, ['الفئة', 'class', 'class_name']) || 'غير محدد'),
-      'absent',
-      supervisorUsername,
-      'غياب مبرر',
-      getAdminRecordDate(record),
-    );
-
-    if (!warningSaved) {
-      setNotice('تعذر إنشاء إنذار الغياب، لذلك لم يتم حذف سجل الحضور.');
-      setAdminLoading(false);
-      return;
-    }
-
-    const attendanceDeleted = await deleteAdminAttendance(record);
-    writeAuditLog({
-      action: 'attendance_to_warning',
-      userType: 'supervisor',
-      username: supervisorUsername,
-      details: { studentId: getAdminRecordValue(record, ['الرقم الجامعي']), attendanceId: getAdminRecordId(record), warningDate: getAdminRecordDate(record) },
-    });
-    setNotice(attendanceDeleted.success
-      ? 'تم تحويل سجل الحضور إلى إنذار غياب بنجاح.'
-      : `تم إنشاء الإنذار، لكن تعذر حذف سجل الحضور: ${attendanceDeleted.error}`);
-    await refreshAdminData();
-  };
-
   const handleDeleteWarning = async (warning: AdminRecord) => {
     if (!window.confirm('هل تريد حذف هذا الإنذار نهائيًا؟')) return;
     setAdminLoading(true);
@@ -3472,19 +3631,6 @@ export default function AttendancePage() {
       details: { studentId: getAdminRecordValue(warning, ['الرقم الجامعي']), warningId: getAdminRecordId(warning) },
     });
     setNotice(result.success ? 'تم حذف الإنذار بنجاح.' : `تعذر حذف الإنذار: ${result.error}`);
-    await refreshAdminData();
-  };
-
-  const handleWarningDetails = async (warning: AdminRecord, details: string) => {
-    setAdminLoading(true);
-    const result = await updateAdminWarning(warning, details);
-    writeAuditLog({
-      action: 'warning_updated',
-      userType: 'supervisor',
-      username: supervisorUsername,
-      details: { studentId: getAdminRecordValue(warning, ['الرقم الجامعي']), warningId: getAdminRecordId(warning), details },
-    });
-    setNotice(result.success ? 'تم تحديث تفاصيل الغياب.' : `تعذر تحديث الإنذار: ${result.error}`);
     await refreshAdminData();
   };
 
@@ -3512,21 +3658,6 @@ export default function AttendancePage() {
       details: { studentId: getAdminRecordValue(record, ['الرقم الجامعي']), attendanceId: getAdminRecordId(record) },
     });
     setNotice(result.success ? 'تم حذف سجل الحضور بنجاح.' : `تعذر حذف سجل الحضور: ${result.error}`);
-    await refreshAdminData();
-  };
-
-  const handleSupervisorWarning = async (username: string, degree: string) => {
-    const details = window.prompt(`اكتب تفاصيل الإنذار للمشرف ${username}`);
-    if (!details?.trim()) return;
-    setAdminLoading(true);
-    const result = await createSupervisorWarning(username, degree, details.trim(), supervisorUsername);
-    writeAuditLog({
-      action: 'supervisor_warning_created',
-      userType: 'supervisor',
-      username: supervisorUsername,
-      details: { targetUsername: username, targetDegree: degree, warningDetails: details.trim() },
-    });
-    setNotice(result.success ? 'تم تسجيل إنذار المشرف.' : `تعذر تسجيل إنذار المشرف: ${result.error}`);
     await refreshAdminData();
   };
 
@@ -4695,6 +4826,11 @@ export default function AttendancePage() {
   const exportableAttendanceSessions = recentSessions.filter((session) => session.status === 'محفوظة');
   const exportableAttendanceCourses = [...new Set(exportableAttendanceSessions.map((session) => session.course))]
     .sort((first, second) => first.localeCompare(second, 'ar'));
+  const exportableAttendanceDates = [...new Set(exportableAttendanceSessions.map((session) => session.sessionDate))]
+    .sort((first, second) => second.localeCompare(first));
+  const exportableAttendanceSessionsForDate = attendanceExportDate
+    ? exportableAttendanceSessions.filter((session) => session.sessionDate === attendanceExportDate)
+    : exportableAttendanceSessions;
 
   return (
     <main className="attendance-shell" dir="rtl">
@@ -4779,7 +4915,6 @@ export default function AttendancePage() {
                 setSupervisorAccountType(null);
                 setSupervisorDegree('');
                 setSelectedFeature(null);
-                setSelectedAdminStudentId('');
                 setNotice('تم تسجيل خروج المشرف');
               }}
               style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
@@ -5040,6 +5175,18 @@ export default function AttendancePage() {
                     <strong>لوحة إدارة الحضور والإنذارات</strong>
                     <small>بحث وتصفية وتعديل سجلات الطلاب بالكامل</small>
                   </span>
+                  <span className="feature-arrow" aria-hidden="true">←</span>
+                </button>
+              )}
+
+              {supervisorFeatures.includes('exam_staff') && (
+                <button type="button" className="supervisor-feature-card" onClick={() => {
+                  setSelectedFeature('exam_staff');
+                  const stored = JSON.parse(window.localStorage.getItem(supervisorSessionStorageKey) ?? '{}') as Partial<StoredSupervisorSession>;
+                  window.localStorage.setItem(supervisorSessionStorageKey, JSON.stringify({ ...stored, selectedFeature: 'exam_staff' }));
+                }}>
+                  <span className="feature-icon" aria-hidden="true">▦</span>
+                  <span className="feature-card-copy"><strong>موظف الامتحانات</strong><small>إدارة الطلاب والمواد والحمل والترقية والاستيراد من Excel</small></span>
                   <span className="feature-arrow" aria-hidden="true">←</span>
                 </button>
               )}
@@ -5315,9 +5462,14 @@ export default function AttendancePage() {
                 })() : (
                   <div className="loading-box">{teacherAccountRows.length ? 'اختر مدرسًا من القائمة لتعديل بياناته، أو أضف مدرسًا جديدًا.' : 'لا يوجد مدرسون بعد. أضف أول مدرس من الزر أعلاه.'}</div>
                 )}
+
               </>
             )}
           </section>
+        )}
+
+        {supervisorLoggedIn && selectedFeature === 'exam_staff' && (
+          <ExamStaffManagement supervisorUsername={supervisorUsername} supervisorPassword={supervisorPassword} />
         )}
 
         {supervisorLoggedIn && selectedFeature === 'teacher_management' && (
@@ -5652,6 +5804,20 @@ export default function AttendancePage() {
                 </select>
               </div>
               <div className="field-group">
+                <label htmlFor="admin-year">السنة الدراسية</label>
+                <select id="admin-year" value={adminYearFilter} onChange={(event) => setAdminYearFilter(event.target.value)}>
+                  <option value="">كل السنوات</option>
+                  {Array.from(new Set(Object.values(adminStudentYears).filter(Boolean))).sort().map((year) => <option key={year} value={year}>{year}</option>)}
+                </select>
+              </div>
+              <div className="field-group">
+                <label htmlFor="admin-class">الفئة</label>
+                <select id="admin-class" value={adminClassFilter} onChange={(event) => setAdminClassFilter(event.target.value)}>
+                  <option value="">كل الفئات</option>
+                  {Array.from(new Set(Object.values(adminStudentClasses).filter(Boolean))).sort().map((className) => <option key={className} value={className}>{className}</option>)}
+                </select>
+              </div>
+              <div className="field-group">
                 <label htmlFor="admin-from">من تاريخ</label>
                 <input id="admin-from" type="date" value={adminDateFrom} onChange={(event) => setAdminDateFrom(event.target.value)} />
               </div>
@@ -5661,28 +5827,53 @@ export default function AttendancePage() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 18 }}>
-              <section className="session-info" style={{ margin: 0 }}>
-                <strong>سجلوا الحضور ({stats.present})</strong>
-                {students.filter((student) => attendanceData[getStudentIdentifier(student)]?.status === 'present').length
-                  ? students.filter((student) => attendanceData[getStudentIdentifier(student)]?.status === 'present')
-                    .map((student) => <div key={getStudentIdentifier(student)} style={{ marginTop: 5 }}>✓ {getFullStudentName(student)}</div>)
-                  : <div style={{ marginTop: 5 }}>لم يسجل أحد بعد.</div>}
-              </section>
-              <section className="session-info" style={{ margin: 0 }}>
-                <strong>لم يستجيبوا بعد ({stats.pending})</strong>
-                {students.filter((student) => attendanceData[getStudentIdentifier(student)]?.status === 'pending').length
-                  ? students.filter((student) => attendanceData[getStudentIdentifier(student)]?.status === 'pending')
-                    .map((student) => <div key={getStudentIdentifier(student)} style={{ marginTop: 5 }}>• {getFullStudentName(student)}</div>)
-                  : <div style={{ marginTop: 5 }}>تم تسجيل الجميع.</div>}
-              </section>
+            <div className="admin-export-panel">
+              <div>
+                <span className="feature-panel-kicker">تفقدات جاهزة للطباعة</span>
+                <h2>تنزيل كشف حضور وغياب</h2>
+                <p>اختر جلسة محددة، مادة، أو تاريخًا ثم نزّل ملف Excel أو افتح كشفًا جاهزًا للطباعة.</p>
+              </div>
+              <div className="admin-export-controls">
+                <select aria-label="نطاق تنزيل التفقدات" value={attendanceExportScope} onChange={(event) => setAttendanceExportScope(event.target.value as 'all' | 'course' | 'date' | 'session')}>
+                  <option value="all">كل الجلسات المحفوظة</option>
+                  <option value="course">مادة محددة</option>
+                  <option value="date">تاريخ محدد</option>
+                  <option value="session">جلسة محددة</option>
+                </select>
+                {attendanceExportScope === 'course' && (
+                  <select value={attendanceExportCourse} onChange={(event) => setAttendanceExportCourse(event.target.value)}>
+                    <option value="">اختر المادة</option>
+                    {exportableAttendanceCourses.map((course) => <option value={course} key={course}>{course}</option>)}
+                  </select>
+                )}
+                {attendanceExportScope === 'date' && (
+                  <select value={attendanceExportDate} onChange={(event) => setAttendanceExportDate(event.target.value)}>
+                    <option value="">اختر التاريخ</option>
+                    {exportableAttendanceDates.map((date) => <option value={date} key={date}>{date}</option>)}
+                  </select>
+                )}
+                {attendanceExportScope === 'session' && (
+                  <select value={attendanceExportSessionId} onChange={(event) => setAttendanceExportSessionId(event.target.value)}>
+                    <option value="">اختر الجلسة</option>
+                    {exportableAttendanceSessionsForDate.map((session) => (
+                      <option value={session.id} key={session.id}>{session.course} - الفئة {session.classValue} - {session.sessionDate}</option>
+                    ))}
+                  </select>
+                )}
+                <button type="button" className="action-button primary" disabled={attendanceExporting || !exportableAttendanceSessions.length} onClick={() => void downloadAttendanceSessionsExcel()}>
+                  {attendanceExporting ? 'جارٍ التجهيز...' : 'تنزيل Excel'}
+                </button>
+                <button type="button" className="action-button" disabled={attendanceExporting || !exportableAttendanceSessions.length} onClick={() => void printAttendanceSessions()}>
+                  طباعة / حفظ PDF
+                </button>
+              </div>
             </div>
 
             <div className="admin-view-tabs">
               {([
                 ['all', 'الكل'],
-                ['attendance', 'الحضور'],
-                ['warnings', 'الإنذارات'],
+                ['present', 'حضور'],
+                ['absent', 'غياب'],
               ] as const).map(([value, label]) => (
                 <button key={value} type="button" className={adminRecordType === value ? 'active' : ''} onClick={() => setAdminRecordType(value)}>{label}</button>
               ))}
@@ -5694,82 +5885,59 @@ export default function AttendancePage() {
               <span>طلاب مطابقون: <strong>{adminStudentIds.length}</strong></span>
             </div>
 
-            <div className="admin-supervisor-section">
-              <div className="admin-section-heading">
-                <h2>المشرفون وسجل الجلسات</h2>
-                <span>لا تظهر كلمات المرور أو أي بيانات سرية</span>
+            <div className="admin-table-section">
+              <h2>ملخص الحضور والغياب للطلاب</h2>
+              <div className="admin-data-table-wrap">
+                <table className="admin-data-table">
+                  <thead><tr><th>التسلسل</th><th>الطالب</th><th>الرقم الجامعي</th><th>السنة</th><th>الفئة</th><th>الحضور</th><th>الغياب</th></tr></thead>
+                  <tbody>
+                    {adminStudentSummary.map((student, index) => (
+                      <tr key={student.studentId}>
+                        <td>{index + 1}</td><td>{student.name}</td><td>{student.studentId}</td><td>{student.year || 'غير محددة'}</td><td>{student.className || 'بدون فئة'}</td>
+                        <td><strong className="present-count">{student.present}</strong></td><td><strong className="absence-count">{student.absent}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <div className="admin-supervisor-list">
-                {adminSupervisors.filter((supervisor) => getSupervisorDegree(supervisor) !== '1').map((supervisor, index) => {
-                  const credentials = getSupervisorCredentials(supervisor);
-                  const username = String(credentials.username || 'مشرف');
-                  const degree = String(getSupervisorDegree(supervisor) || 'غير محدد');
-                  return (
-                  <div className="admin-supervisor-item" key={`${username}-${degree}-${index}`}>
-                    <strong>{username}</strong>
-                    <span>الدرجة {degree}</span>
-                    <button type="button" onClick={() => void handleSupervisorWarning(username, degree)}>إعطاء إنذار</button>
-                  </div>
-                ); })}
-                {adminSupervisors.filter((supervisor) => supervisor.degree !== '1').length === 0 && <span>لا توجد حسابات مشرفين أدنى مسجلة.</span>}
-              </div>
-              {adminSupervisorWarnings.length > 0 && (
-                <div className="admin-record-list">
-                  {adminSupervisorWarnings.slice(0, 20).map((warning, index) => <div className="admin-record-item warning-record" key={`${getAdminRecordId(warning)}-${index}`}><strong>{String(getAdminRecordValue(warning, ['اسم المستخدم', 'username']))}</strong><span>{String(getAdminRecordValue(warning, ['التفاصيل']))}</span><span>أنشأه: {String(getAdminRecordValue(warning, ['أنشأه', 'issuer']))}</span><span>{getAdminRecordDate(warning)} {String(getAdminRecordValue(warning, ['الوقت', 'time']))}</span></div>)}
-                </div>
-              )}
+              {!adminStudentSummary.length && <p>لا توجد سجلات مطابقة للفلاتر المحددة.</p>}
             </div>
 
-            <div className="admin-student-picker">
-              <label htmlFor="admin-student-details">عرض سجل طالب كامل</label>
-              <select id="admin-student-details" value={selectedAdminStudentId} onChange={(event) => setSelectedAdminStudentId(event.target.value)}>
-                <option value="">اختر طالبًا لعرض تفاصيل حضوره وإنذاراته</option>
-                {adminStudentIds.map((studentId) => {
-                  const source = [...filteredAdminAttendance, ...filteredAdminWarnings].find((record) => String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])) === studentId);
-                  return <option key={studentId} value={studentId}>{getAdminStudentName(source ?? {})} - {studentId}</option>;
-                })}
-              </select>
-            </div>
-
-            {selectedAdminStudentId && (
-              <div className="admin-student-detail">
-                <h2>السجل الكامل للطالب {getAdminStudentName(selectedStudentAttendance[0] ?? selectedStudentWarnings[0] ?? {})} - {selectedAdminStudentId}</h2>
-                <div className="admin-detail-columns">
-                  <div>
-                    <h3>الحضور والغياب</h3>
-                    {selectedStudentAttendance.length === 0 ? <p>لا توجد سجلات حضور.</p> : selectedStudentAttendance.map((record, index) => (
-                      <div className={`admin-record-item admin-record-selectable ${selectedAdminAttendanceKey === `${getAdminRecordId(record)}-${index}` ? 'selected' : ''}`} key={`${getAdminRecordId(record)}-${index}`} onClick={() => setSelectedAdminAttendanceKey(`${getAdminRecordId(record)}-${index}`)}>
-                        <strong>{getAdminRecordCourse(record) || 'مادة غير محددة'}</strong>
-                        <span>{getAdminRecordDate(record)} - {String(getAdminRecordValue(record, ['الوقت', 'time']) || '')}</span>
-                        <span>الحالة: {String(getAdminRecordValue(record, ['الحالة', 'status']) || 'غير محدد')}</span><span>المشرف: {getAdminRecordSupervisor(record)}</span>
-                        <button type="button" onClick={(event) => { event.stopPropagation(); setSelectedAdminAttendanceKey(`${getAdminRecordId(record)}-${index}`); }}>التعديلات</button>
-                        {getAdminRecordValue(record, ['الحالة', 'status']) !== undefined && selectedAdminAttendanceKey === `${getAdminRecordId(record)}-${index}` && <div className="admin-record-actions"><button type="button" onClick={() => void handleAttendanceToWarning(record)}>تحويل لإنذار غياب</button><button type="button" className="danger" onClick={() => void handleDeleteAttendance(record)}>حذف الحضور</button></div>}
-                      </div>
+            <div className="admin-table-section">
+              <h2>جدول الحضور والغياب</h2>
+              <div className="admin-data-table-wrap">
+                <table className="admin-data-table">
+                  <thead><tr><th>الطالب</th><th>الرقم الجامعي</th><th>المادة</th><th>التاريخ</th><th>الحالة</th><th>تغيير الحالة</th><th>حذف</th></tr></thead>
+                  <tbody>
+                    {adminCombinedRecords.slice(0, 100).map(({ record, kind, status }, index) => (
+                      <tr key={`${kind}-${getAdminRecordId(record)}-${index}`}>
+                        <td>{getAdminStudentName(record)}</td>
+                        <td>{String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId']))}</td>
+                        <td>{getAdminRecordCourse(record) || 'غير محددة'}</td>
+                        <td>{getAdminRecordDate(record)}</td>
+                        <td>
+                          <div className="attendance-status-cell">
+                            <span className={`attendance-status-badge ${status === 'حاضر' ? 'present' : 'absent'}`}>{status}</span>
+                            <small>عدد غيابات الطالب: <strong>{getAdminAbsenceCount(record)}</strong></small>
+                          </div>
+                        </td>
+                        <td>
+                          {kind === 'warning'
+                            ? <button type="button" className="action-button primary" disabled={adminLoading} onClick={() => void handleWarningToAttendance(record)}>تغيير إلى حضور</button>
+                            : <button type="button" className={`action-button ${status === 'حاضر' ? 'warning' : 'primary'}`} disabled={adminLoading} onClick={() => void handleAttendanceStatus(record, status === 'حاضر' ? 'غائب' : 'حاضر', status === 'حاضر' ? 'غياب مبرر' : '')}>{status === 'حاضر' ? 'تغيير إلى غياب' : 'تغيير إلى حضور'}</button>}
+                        </td>
+                        <td>
+                          <button type="button" className="action-button danger" disabled={adminLoading} onClick={() => kind === 'warning' ? void handleDeleteWarning(record) : void handleDeleteAttendance(record)}>
+                            حذف
+                          </button>
+                        </td>
+                      </tr>
                     ))}
-                  </div>
-                  <div>
-                    <h3>الإنذارات</h3>
-                    {selectedStudentWarnings.length === 0 ? <p>لا توجد إنذارات.</p> : selectedStudentWarnings.map((warning, index) => (
-                      <div className={`admin-record-item warning-record admin-record-selectable ${selectedAdminWarningKey === `${getAdminRecordId(warning)}-${index}` ? 'selected' : ''}`} key={`${getAdminRecordId(warning)}-${index}`} onClick={() => setSelectedAdminWarningKey(`${getAdminRecordId(warning)}-${index}`)}>
-                        <strong>{getAdminRecordCourse(warning) || 'إنذار غياب'}</strong>
-                        <span>{String(getAdminRecordValue(warning, ['السبب']) || '')}</span>
-                        <span>{String(getAdminRecordValue(warning, ['التفاصيل']) || '')}</span><span>المشرف: {getAdminRecordSupervisor(warning)}</span><span>{String(getAdminRecordValue(warning, ['الوقت', 'time']) || '')}</span>
-                        <button type="button" onClick={(event) => { event.stopPropagation(); setSelectedAdminWarningKey(`${getAdminRecordId(warning)}-${index}`); }}>التعديلات</button>
-                        {selectedAdminWarningKey === `${getAdminRecordId(warning)}-${index}` && <div className="admin-record-actions"><button type="button" onClick={() => void handleWarningDetails(warning, 'غياب مبرر')}>غياب مبرر</button><button type="button" onClick={() => void handleWarningDetails(warning, 'غياب غير مبرر')}>غير مبرر</button><button type="button" onClick={() => void handleWarningToAttendance(warning)}>تحويل لحضور</button><button type="button" className="danger" onClick={() => void handleDeleteWarning(warning)}>حذف</button></div>}
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                  </tbody>
+                </table>
               </div>
-            )}
-
-            {(adminRecordType === 'all' || adminRecordType === 'attendance') && (
-              <div className="admin-table-section"><h2>آخر سجلات الحضور</h2><div className="admin-record-list">{filteredAdminAttendance.slice(0, 50).map((record, index) => <div className="admin-record-item" key={`${getAdminRecordId(record)}-${index}`}><strong>{getAdminStudentName(record)}</strong><span>{String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId']))}</span><span>{getAdminRecordCourse(record)} - {getAdminRecordDate(record)}</span><span>الحالة: {String(getAdminRecordValue(record, ['الحالة', 'status']) || 'غير محدد')}</span><span>المشرف: {getAdminRecordSupervisor(record)} - {String(getAdminRecordValue(record, ['الوقت', 'time']) || '')}</span><button type="button" onClick={() => setSelectedAdminStudentId(String(getAdminRecordValue(record, ['الرقم الجامعي', 'student_id', 'studentId'])))}>تفاصيل الطالب</button></div>)}</div></div>
-            )}
-
-            {(adminRecordType === 'all' || adminRecordType === 'warnings') && (
-              <div className="admin-table-section"><h2>آخر الإنذارات</h2><div className="admin-record-list">{filteredAdminWarnings.slice(0, 50).map((warning, index) => <div className="admin-record-item warning-record" key={`${getAdminRecordId(warning)}-${index}`}><strong>{getAdminStudentName(warning)}</strong><span>{getAdminRecordCourse(warning)} - {getAdminRecordDate(warning)}</span><span>المشرف: {getAdminRecordSupervisor(warning)} - {String(getAdminRecordValue(warning, ['الوقت', 'time']) || '')}</span><button type="button" onClick={() => setSelectedAdminStudentId(String(getAdminRecordValue(warning, ['الرقم الجامعي', 'student_id', 'studentId'])))}>تفاصيل</button></div>)}</div></div>
-            )}
+              {!adminCombinedRecords.length && <p>لا توجد سجلات مطابقة للفلاتر المحددة.</p>}
+            </div>
           </section>
         )}
 
@@ -6356,7 +6524,7 @@ export default function AttendancePage() {
             <form className="admin-supervisor-form" onSubmit={handleSupervisorFormSubmit}>
               <input value={supervisorForm.username} onChange={(event) => setSupervisorForm({ ...supervisorForm, username: event.target.value })} placeholder="اسم المستخدم" required />
               <input value={supervisorForm.password} onChange={(event) => setSupervisorForm({ ...supervisorForm, password: event.target.value })} placeholder={editingSupervisorId ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'} type="password" required={!editingSupervisorId} />
-              <select value={supervisorForm.degree} onChange={(event) => setSupervisorForm({ ...supervisorForm, degree: event.target.value })}><option value="1">الدرجة 1</option><option value="2">الدرجة 2</option><option value="3">الدرجة 3</option><option value="4">الدرجة 4 - قسم الدعم</option></select>
+              <select value={supervisorForm.degree} onChange={(event) => setSupervisorForm({ ...supervisorForm, degree: event.target.value })}><option value="1">الدرجة 1</option><option value="2">الدرجة 2</option><option value="3">الدرجة 3</option><option value="4">الدرجة 4 - قسم الدعم</option><option value="exam">موظف الامتحانات</option></select>
               <button type="submit" className="action-button primary">{editingSupervisorId ? 'حفظ التعديل' : 'إضافة مشرف'}</button>
               {editingSupervisorId && <button type="button" className="action-button warning" onClick={() => { setEditingSupervisorId(''); setSupervisorForm({ username: '', password: '', degree: '3' }); }}>إلغاء</button>}
             </form>
@@ -6638,10 +6806,11 @@ export default function AttendancePage() {
                     <select
                       aria-label="نطاق تنزيل جلسات الحضور"
                       value={attendanceExportScope}
-                      onChange={(event) => setAttendanceExportScope(event.target.value as 'all' | 'course' | 'session')}
+                      onChange={(event) => setAttendanceExportScope(event.target.value as 'all' | 'course' | 'date' | 'session')}
                     >
                       <option value="all">كل الجلسات المحفوظة</option>
                       <option value="course">جلسات مادة محددة</option>
+                      <option value="date">جلسات تاريخ محدد</option>
                       <option value="session">جلسة محددة</option>
                     </select>
                     {attendanceExportScope === 'course' && (
@@ -6654,6 +6823,16 @@ export default function AttendancePage() {
                         {exportableAttendanceCourses.map((course) => <option value={course} key={course}>{course}</option>)}
                       </select>
                     )}
+                    {attendanceExportScope === 'date' && (
+                      <select
+                        aria-label="تاريخ جلسات الحضور المراد تصديرها"
+                        value={attendanceExportDate}
+                        onChange={(event) => setAttendanceExportDate(event.target.value)}
+                      >
+                        <option value="">-- اختر التاريخ --</option>
+                        {exportableAttendanceDates.map((date) => <option value={date} key={date}>{date}</option>)}
+                      </select>
+                    )}
                     {attendanceExportScope === 'session' && (
                       <select
                         aria-label="جلسة الحضور المراد تصديرها"
@@ -6661,7 +6840,7 @@ export default function AttendancePage() {
                         onChange={(event) => setAttendanceExportSessionId(event.target.value)}
                       >
                         <option value="">-- اختر الجلسة --</option>
-                        {exportableAttendanceSessions.map((session) => (
+                        {exportableAttendanceSessionsForDate.map((session) => (
                           <option value={session.id} key={session.id}>
                             {session.course} - الفئة {session.classValue} - {session.sessionDate}
                           </option>
@@ -6674,6 +6853,7 @@ export default function AttendancePage() {
                       onClick={() => void downloadAttendanceSessionsExcel()}
                       disabled={attendanceExporting || !exportableAttendanceSessions.length
                         || (attendanceExportScope === 'course' && !attendanceExportCourse)
+                        || (attendanceExportScope === 'date' && !attendanceExportDate)
                         || (attendanceExportScope === 'session' && !attendanceExportSessionId)}
                     >
                       {attendanceExporting ? 'جاري تجهيز Excel...' : 'تنزيل Excel'}

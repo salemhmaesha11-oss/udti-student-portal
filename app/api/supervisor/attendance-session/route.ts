@@ -21,15 +21,17 @@ export async function POST(request: Request) {
   const password = clean(body.password);
   const exportScope = clean(body.scope);
   const exportCourse = clean(body.course);
+  const exportDate = clean(body.date);
   if (!['resume', 'save_draft', 'export'].includes(action)
     || (action !== 'export' && (!sessionId || sessionId.length > 160))
     || !username || username.length > 120 || !password || password.length > 256) {
     return NextResponse.json({ success: false, error: 'بيانات المشرف والجلسة مطلوبة.' }, { status: 400 });
   }
   if (action === 'export'
-    && (!['all', 'course', 'session'].includes(exportScope)
+    && (!['all', 'course', 'session', 'date'].includes(exportScope)
       || (exportScope === 'course' && (!exportCourse || exportCourse.length > 160))
-      || (exportScope === 'session' && (!sessionId || sessionId.length > 160)))) {
+      || (exportScope === 'session' && (!sessionId || sessionId.length > 160))
+      || (exportScope === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(exportDate)))) {
     return NextResponse.json({ success: false, error: 'حدد نطاق تصدير صحيحاً.' }, { status: 400 });
   }
 
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
       let query = sessionsTable.select('*').eq('الحالة', 'محفوظة');
       if (exportScope === 'course') query = query.eq('المادة', exportCourse);
       if (exportScope === 'session') query = query.eq('session_id', sessionId);
+      if (exportScope === 'date') query = query.eq('session_date', exportDate);
       const { data, error } = await query
         .order('started_at', { ascending: false })
         .range(offset, offset + 499);

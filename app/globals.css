@@ -5839,6 +5839,123 @@ html[data-theme='dark'] .warning-item.teacher-alert-warning .warning-reason {
   background: #fff;
 }
 
+.admin-export-panel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid #dfd2b6;
+  border-radius: 16px;
+  background: #fbf8ef;
+}
+
+.admin-export-panel h2 {
+  margin: 4px 0;
+  color: #514326;
+}
+
+.admin-export-panel p {
+  margin: 0;
+  color: #74684f;
+}
+
+.admin-export-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.admin-export-controls select {
+  min-height: 42px;
+  border: 1px solid #ddd1b8;
+  border-radius: 9px;
+  padding: 8px 12px;
+  background: #fff;
+  color: #514326;
+  font-family: inherit;
+}
+
+.admin-data-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.admin-data-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  margin-top: 12px;
+  background: #fff;
+}
+
+.admin-data-table th,
+.admin-data-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e8dfc9;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.admin-data-table th {
+  background: #f7f2e5;
+  color: #514326;
+  font-weight: 800;
+}
+
+.admin-data-table tbody tr:hover {
+  background: #f8fbf9;
+}
+
+.admin-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.present-count {
+  color: #2f7d67;
+}
+
+.absence-count {
+  color: #b44d4d;
+}
+
+.attendance-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 70px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-weight: 800;
+}
+
+.attendance-status-badge.present {
+  background: #dff3ea;
+  color: #246955;
+}
+
+.attendance-status-badge.absent {
+  background: #f9dfdc;
+  color: #a13f37;
+}
+
+.attendance-status-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.attendance-status-cell small {
+  color: #74684f;
+  white-space: nowrap;
+}
+
 .admin-filter-grid .field-group {
   margin-bottom: 0;
 }

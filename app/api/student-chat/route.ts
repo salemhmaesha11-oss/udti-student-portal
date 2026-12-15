@@ -233,7 +233,8 @@ export async function POST(request: Request) {
         'supervisor', 'سوبر', 'سوبرفايزور', 'super', 'supervisor2', 'second', 'ثانية', 'الثانية', 'third', 'ثالثة',
         'الثالثة', 'fayzor', 'fayzur', 'فايزور', 'faizur', 'four', 'fourth', '4th', '4thdegree', 'degree4', 'level4',
         'level4supervisor', 'رابعة', 'الرابعة', 'الدرجةالرابعة', 'درجةالرابعة', 'الدرجة4', 'درجة4', 'الدرجة٤',
-        'درجة٤', 'supervisor4']
+        'درجة٤', 'supervisor4', 'exam', 'examstaff', 'exams', 'examemployee', 'امتحانات', 'امتحان',
+        'موظفامتحانات']
         .includes(normalizedDegree);
       if (!isAllowedDegree) return errorResponse('session-invalid', 401);
       return NextResponse.json({

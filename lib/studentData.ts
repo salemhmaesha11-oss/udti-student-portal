@@ -494,7 +494,7 @@ export const recordAttendance = async (student: Partial<StudentRow>, course: str
   return false;
 };
 
-export const recordWarning = async (student: Partial<StudentRow>, course: string, classValue: string, reason = 'غياب') => {
+export const recordWarning = async (student: Partial<StudentRow>, course: string) => {
   const studentId = getStudentId(student);
   if (!studentId) return false;
 

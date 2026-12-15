@@ -440,13 +440,16 @@ export default function Home() {
     return () => observer.disconnect();
   }, [isLoggedIn, activeTab]);
 
-  const getStudentTelegramChatId = (student: any) => {
-    const value = student?.telegram_chat_id ?? student?.['telegram_chat_id'];
+  const getStudentTelegramChatId = (student: unknown) => {
+    const record = student && typeof student === 'object'
+      ? student as Record<string, unknown>
+      : {};
+    const value = record.telegram_chat_id ?? record['telegram_chat_id'];
     if (value === undefined || value === null) return '';
     return String(value).trim();
   };
 
-  const isTelegramEnabled = (value: any): boolean => {
+  const isTelegramEnabled = (value: unknown): boolean => {
     if (value === undefined || value === null) return false;
     if (typeof value === 'boolean') return value;
     if (typeof value === 'string') {
@@ -1607,7 +1610,7 @@ export default function Home() {
       const studentName = normalizeText(getRecordValue(user as Record<string, unknown>, ['اسم الطالب', 'student_name', 'name']));
       setNotice(`تم تسجيل الدخول بنجاح، مرحباً ${studentName}`);
       setToast({ message: `مرحباً ${studentName}`, type: 'success' });
-    } catch (error) {
+    } catch {
       setNotice('حدث خطأ أثناء تسجيل الدخول');
       setToast({ message: 'حدث خطأ أثناء تسجيل الدخول', type: 'error' });
     } finally {
@@ -1993,7 +1996,12 @@ export default function Home() {
           details: feedbackDraft.details,
         }),
       });
-      const result = await response.json() as { success?: boolean; error?: string; databaseCode?: string };
+      const result = await response.json() as {
+        success?: boolean;
+        error?: string;
+        databaseCode?: string;
+        databaseConstraint?: string;
+      };
       if (!response.ok || !result.success) {
         const messages: Record<string, string> = {
           'student-credentials-invalid': 'تعذر التحقق من بيانات حسابك. يرجى تسجيل الخروج ثم الدخول مجدداً.',

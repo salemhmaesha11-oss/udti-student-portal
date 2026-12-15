@@ -5,12 +5,10 @@ const nextConfig = {
     unoptimized: true,
   },
   typescript: {
-    // 🟢 يتجاهل أخطاء الـ TypeScript أثناء بناء الموقع للنشر
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
   eslint: {
-    // 🟢 يتجاهل أخطاء الـ ESLint والمتغيرات غير المستخدمة أثناء بناء الموقع للنشر
-    ignoreDuringBuilds: true,
+    ignoreDuringBuilds: false,
   },
 };
 
