@@ -44,14 +44,28 @@ export async function POST(request: Request) {
     const studentYear = normalizeYear(student['السنه الدراسية']);
     if (!studentYear) return NextResponse.json({ success: true, grades: [] });
 
+    const { data: carryStatuses, error: carryStatusesError } = await supabase.from('student_subject_statuses')
+      .select('subject_id')
+      .eq('student_id', studentId)
+      .in('status', ['حامل', 'مرفع']);
+    if (carryStatusesError) {
+      console.error('STUDENT_GRADES_CARRY_STATUS_LOAD_FAILED:', carryStatusesError.message);
+      return NextResponse.json({ success: false, error: 'student-grades-load-failed' }, { status: 500 });
+    }
+
+    const carryingSubjectIds = [...new Set((carryStatuses ?? [])
+      .map((status) => clean(status.subject_id))
+      .filter(Boolean))];
     const { data: subjects, error: subjectsError } = await supabase.from('academic_subjects')
-      .select('id, name, student_year')
-      .eq('student_year', studentYear);
+      .select('id, name, student_year');
     if (subjectsError) {
       console.error('STUDENT_GRADES_SUBJECTS_LOAD_FAILED:', subjectsError.message);
       return NextResponse.json({ success: false, error: 'student-grades-load-failed' }, { status: 500 });
     }
-    const subjectById = new Map((subjects ?? []).map((subject) => [String(subject.id), clean(subject.name)]));
+    const subjectById = new Map((subjects ?? [])
+      .filter((subject) => normalizeYear(subject.student_year) === studentYear
+        || carryingSubjectIds.includes(String(subject.id)))
+      .map((subject) => [String(subject.id), clean(subject.name)]));
     if (!subjectById.size) return NextResponse.json({ success: true, grades: [] });
 
     const subjectIds = [...subjectById.keys()];
