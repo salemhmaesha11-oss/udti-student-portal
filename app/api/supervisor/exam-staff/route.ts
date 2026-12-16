@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'crypto';
 import { createSupabaseAdminClient } from '../../../../lib/supabaseAdmin';
 import { verifySupervisorCredentials } from '../../../../lib/supervisorAuth';
 
@@ -9,6 +10,16 @@ const normalize = (value: unknown) => clean(value).replace(/\s+/g, '').toLocaleL
 const validYear = (value: unknown): value is 'أولى' | 'ثانية' => value === 'أولى' || value === 'ثانية';
 const validAcademicStatus = (value: unknown): value is 'نشط' | 'متخرج' => value === 'نشط' || value === 'متخرج';
 const examStaffDegrees = ['امتحانات', 'امتحان', 'exam', 'examstaff', 'exams', 'examemployee', 'موظفامتحانات'];
+const gradeComponents = {
+  card: { label: 'علامة البطاقة', ceiling: 'max_card', included: 'include_card' },
+  activity: { label: 'علامة النشاط', ceiling: 'max_activity', included: 'include_activity' },
+  theoryStudy: { label: 'مذاكرة نظرية', ceiling: 'max_theory_study', included: 'include_theory_study' },
+  practicalStudy: { label: 'مذاكرة عملية', ceiling: 'max_practical_study', included: 'include_practical_study' },
+  theoryExam: { label: 'امتحان نظري', ceiling: 'max_theory_exam', included: 'include_theory_exam' },
+  practicalExam: { label: 'امتحان عملي', ceiling: 'max_practical_exam', included: 'include_practical_exam' },
+  labCommitment: { label: 'الحضور والالتزام المخبري', ceiling: 'max_lab_commitment', included: 'include_lab_commitment' },
+} as const;
+type GradeComponent = keyof typeof gradeComponents;
 
 const errorResponse = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 
@@ -24,6 +35,9 @@ const studentPayload = (body: Record<string, unknown>) => {
     ['الكنية', 'familyName'],
     ['رقم الهاتف', 'phone'],
     ['البريد الإلكتروني', 'email'],
+    ['القسم', 'department'],
+    ['نوع التسجيل', 'registrationType'],
+    ['ملاحظة', 'note'],
   ];
   for (const [column, key] of fields) {
     if (body[key] !== undefined) payload[column] = clean(body[key]);
@@ -56,9 +70,9 @@ export async function POST(request: Request) {
     }
 
     if (action === 'list') {
-      const [studentsResult, subjectsResult, classesResult, statusesResult] = await Promise.all([
+      const [studentsResult, subjectsResult, classesResult, statusesResult, gradesResult, objectionsResult, teachersResult] = await Promise.all([
         supabase.from('students')
-          .select('"الرقم الجامعي", "اسم الطالب", "اسم الاب", "الكنية", "رقم الهاتف", "البريد الإلكتروني", "السنه الدراسية", "الفئة", academic_status')
+          .select('"الرقم الجامعي", "اسم الطالب", "اسم الاب", "الكنية", "رقم الهاتف", "البريد الإلكتروني", "السنه الدراسية", "الفئة", "القسم", "نوع التسجيل", "ملاحظة", academic_status, avatar_url')
           .order('الرقم الجامعي'),
         supabase.from('academic_subjects')
           .select('id, name, student_year')
@@ -71,8 +85,17 @@ export async function POST(request: Request) {
         supabase.from('student_subject_statuses')
           .select('student_id, subject_id, status, has_previous_coursework, previous_coursework_score, updated_at')
           .order('updated_at', { ascending: false }),
+        supabase.from('teacher_subject_grades')
+          .select('id, subject_id, student_id, component, score, max_score, entered_by, updated_at')
+          .order('updated_at', { ascending: false }),
+        supabase.from('exam_grade_objections')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase.from('teachers')
+          .select('id, teacher_name')
+          .order('teacher_name'),
       ]);
-      const failed = [studentsResult, subjectsResult, classesResult, statusesResult].find((result) => result.error);
+      const failed = [studentsResult, subjectsResult, classesResult, statusesResult, gradesResult, objectionsResult, teachersResult].find((result) => result.error);
       if (failed?.error) {
         console.error('EXAM_STAFF_LIST_FAILED:', failed.error);
         return errorResponse('exam-staff-list-failed', 500);
@@ -88,11 +111,20 @@ export async function POST(request: Request) {
           email: clean(row['البريد الإلكتروني']),
           year: clean(row['السنه الدراسية']),
           className: clean(row['الفئة']),
+          department: clean(row['القسم']),
+          registrationType: clean(row['نوع التسجيل']),
+          note: clean(row['ملاحظة']),
+          avatarUrl: clean(row.avatar_url),
           academicStatus: validAcademicStatus(row.academic_status) ? row.academic_status : 'نشط',
         })),
         subjects: subjectsResult.data ?? [],
         classes: classesResult.data ?? [],
         statuses: statusesResult.data ?? [],
+        grades: (gradesResult.data ?? []).map((grade) => ({
+          ...grade,
+          entered_by_name: (teachersResult.data ?? []).find((teacher) => teacher.id === grade.entered_by)?.teacher_name ?? '',
+        })),
+        objections: objectionsResult.data ?? [],
       });
     }
 
@@ -125,13 +157,36 @@ export async function POST(request: Request) {
         || (payload.academic_status !== undefined && !validAcademicStatus(payload.academic_status))) {
         return errorResponse('invalid-student', 400);
       }
+      let uploadedAvatarPath = '';
+      if (body.avatar !== undefined && body.avatar !== null && body.avatar !== '') {
+        const avatar = clean(body.avatar);
+        const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(avatar);
+        if (!match) return errorResponse('invalid-student-avatar', 400);
+        const bytes = Buffer.from(match[2], 'base64');
+        if (!bytes.length || bytes.length > 2 * 1024 * 1024) return errorResponse('student-avatar-too-large', 413);
+        const extension = match[1] === 'jpeg' ? 'jpg' : match[1];
+        uploadedAvatarPath = `${id}/${randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('avatars').upload(uploadedAvatarPath, bytes, {
+          contentType: `image/${match[1]}`,
+          cacheControl: '3600',
+          upsert: false,
+        });
+        if (uploadError) return errorResponse('student-avatar-upload-failed', 500);
+        payload.avatar_url = supabase.storage.from('avatars').getPublicUrl(uploadedAvatarPath).data.publicUrl;
+      }
       const { data, error } = await supabase.from('students')
         .update(payload)
         .eq('الرقم الجامعي', id)
         .select('الرقم الجامعي')
         .maybeSingle();
-      if (error) return errorResponse('student-save-failed', 500);
-      if (!data) return errorResponse('student-not-found', 404);
+      if (error) {
+        if (uploadedAvatarPath) await supabase.storage.from('avatars').remove([uploadedAvatarPath]);
+        return errorResponse('student-save-failed', 500);
+      }
+      if (!data) {
+        if (uploadedAvatarPath) await supabase.storage.from('avatars').remove([uploadedAvatarPath]);
+        return errorResponse('student-not-found', 404);
+      }
       return NextResponse.json({ success: true });
     }
 
@@ -163,10 +218,17 @@ export async function POST(request: Request) {
         ? null
         : Number(body.previousCourseworkScore);
       if (!studentId || !subjectId || !['حامل', 'مرفع'].includes(status)
-        || (hasPreviousCoursework && (previousCourseworkScore === null || !Number.isFinite(previousCourseworkScore)))
+        || (hasPreviousCoursework && (previousCourseworkScore === null || !Number.isFinite(previousCourseworkScore) || previousCourseworkScore < 0))
         || (!hasPreviousCoursework && previousCourseworkScore !== null)) {
         return errorResponse('invalid-student-subject-status', 400);
       }
+      const [studentResult, subjectResult] = await Promise.all([
+        supabase.from('students').select('"الرقم الجامعي"').eq('الرقم الجامعي', studentId).maybeSingle(),
+        supabase.from('academic_subjects').select('id').eq('id', subjectId).maybeSingle(),
+      ]);
+      if (studentResult.error || subjectResult.error) return errorResponse('student-subject-status-load-failed', 500);
+      if (!studentResult.data) return errorResponse('student-not-found', 404);
+      if (!subjectResult.data) return errorResponse('subject-not-found', 404);
       const payload = {
         student_id: studentId,
         subject_id: subjectId,
@@ -179,6 +241,227 @@ export async function POST(request: Request) {
         .upsert(payload, { onConflict: 'student_id,subject_id' });
       if (error) return errorResponse('student-subject-status-save-failed', 500);
       return NextResponse.json({ success: true });
+    }
+
+    if (action === 'save-exam-grade') {
+      const studentId = clean(body.studentId);
+      const subjectId = clean(body.subjectId);
+      const component = clean(body.component) as GradeComponent;
+      const score = Number(body.score);
+      const objectionNumber = clean(body.objectionNumber);
+      if (!studentId || !subjectId || !Object.prototype.hasOwnProperty.call(gradeComponents, component)
+        || !Number.isFinite(score) || score < 0) return errorResponse('invalid-exam-grade', 400);
+      const [settingsResult, studentResult] = await Promise.all([
+        supabase.from('teacher_subject_grade_settings').select('*').eq('subject_id', subjectId).maybeSingle(),
+        supabase.from('students').select('"الرقم الجامعي"').eq('الرقم الجامعي', studentId).maybeSingle(),
+      ]);
+      if (settingsResult.error || studentResult.error) return errorResponse('exam-grade-load-failed', 500);
+      if (!settingsResult.data || !studentResult.data) return errorResponse('exam-grade-context-not-found', 404);
+      const info = gradeComponents[component];
+      if (settingsResult.data[info.included] !== true) return errorResponse('grade-component-disabled', 400);
+      const maxScore = Number(settingsResult.data[info.ceiling]);
+      if (!Number.isFinite(maxScore) || maxScore <= 0 || score > maxScore) return errorResponse('grade-exceeds-maximum', 400);
+      const enteredBy = clean(settingsResult.data.teacher_id);
+      if (!enteredBy) return errorResponse('exam-grade-teacher-missing', 409);
+      const existingGrade = await supabase.from('teacher_subject_grades')
+        .select('score')
+        .eq('subject_id', subjectId)
+        .eq('student_id', studentId)
+        .eq('component', component)
+        .maybeSingle();
+      if (existingGrade.error) return errorResponse('exam-grade-load-failed', 500);
+      if (existingGrade.data && !objectionNumber) return errorResponse('grade-update-objection-required', 400);
+      if (existingGrade.data) {
+        const { data: objection, error: objectionLookupError } = await supabase.from('exam_grade_objections')
+          .select('*').eq('objection_number', objectionNumber).maybeSingle();
+        if (objectionLookupError) return errorResponse('grade-objection-load-failed', 500);
+        if (objection) {
+          if (clean(objection.student_id) !== studentId || clean(objection.subject_id) !== subjectId
+            || clean(objection.component) !== component) return errorResponse('grade-objection-context-mismatch', 409);
+        } else {
+          const { error: objectionCreateError } = await supabase.from('exam_grade_objections').insert({
+            objection_number: objectionNumber,
+            student_id: studentId,
+            subject_id: subjectId,
+            component,
+            old_score: Number(existingGrade.data.score),
+            requested_score: score,
+            reason: 'تصحيح علامة من قبل موظف الامتحانات',
+            status: 'تم الحل',
+            resolution_note: 'تم تصحيح العلامة المرتبطة بالاعتراض',
+            resolved_score: score,
+            resolved_by: username,
+            resolved_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+          if (objectionCreateError) return errorResponse('grade-objection-save-failed', 409);
+        }
+      }
+      const { data, error } = await supabase.from('teacher_subject_grades').upsert({
+        subject_id: subjectId,
+        student_id: studentId,
+        component,
+        score,
+        max_score: maxScore,
+        entered_by: enteredBy,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'subject_id,student_id,component' })
+        .select('id, subject_id, student_id, component, score, max_score, updated_at')
+        .single();
+      if (error) return errorResponse('exam-grade-save-failed', 500);
+      return NextResponse.json({ success: true, grade: data });
+    }
+
+    if (action === 'create-grade-objection') {
+      const studentId = clean(body.studentId);
+      const subjectId = clean(body.subjectId);
+      const component = clean(body.component);
+      const objectionNumber = clean(body.objectionNumber);
+      const reason = clean(body.reason);
+      if (!studentId || !subjectId || !objectionNumber
+        || !Object.prototype.hasOwnProperty.call(gradeComponents, component)) {
+        return errorResponse('invalid-grade-objection', 400);
+      }
+      const oldScore = body.oldScore === null || body.oldScore === '' ? null : Number(body.oldScore);
+      const requestedScore = body.requestedScore === null || body.requestedScore === '' ? null : Number(body.requestedScore);
+      const payload = {
+        objection_number: objectionNumber,
+        student_id: studentId,
+        subject_id: subjectId,
+        component,
+        old_score: oldScore,
+        requested_score: requestedScore,
+        reason,
+        status: 'مفتوح',
+        updated_at: new Date().toISOString(),
+      };
+      const { data, error } = await supabase.from('exam_grade_objections').upsert(payload, {
+        onConflict: 'objection_number',
+      }).select('*').single();
+      if (error) return errorResponse('grade-objection-save-failed', 409);
+      return NextResponse.json({ success: true, objection: data });
+    }
+
+    if (action === 'update-grade-by-objection') {
+      const objectionNumber = clean(body.objectionNumber);
+      const resolvedScore = Number(body.resolvedScore);
+      const resolutionNote = clean(body.resolutionNote);
+      let studentId = clean(body.studentId);
+      let subjectId = clean(body.subjectId);
+      let component = clean(body.component) as GradeComponent;
+      if (!objectionNumber || !Number.isFinite(resolvedScore) || resolvedScore < 0) {
+        return errorResponse('invalid-objection-grade-update', 400);
+      }
+      const objectionLookup = await supabase.from('exam_grade_objections')
+        .select('*').eq('objection_number', objectionNumber).maybeSingle();
+      if (objectionLookup.error) return errorResponse('grade-objection-load-failed', 500);
+      let objection = objectionLookup.data;
+      if (objection) {
+        studentId = clean(objection.student_id) || studentId;
+        subjectId = clean(objection.subject_id) || subjectId;
+        component = (clean(objection.component) || component) as GradeComponent;
+      } else {
+        if (!studentId || !subjectId || !Object.prototype.hasOwnProperty.call(gradeComponents, component)) {
+          return errorResponse('grade-objection-context-required', 400);
+        }
+        const { data: createdObjection, error: createError } = await supabase.from('exam_grade_objections').insert({
+          objection_number: objectionNumber,
+          student_id: studentId,
+          subject_id: subjectId,
+          component,
+          old_score: null,
+          requested_score: null,
+          reason: 'تم إنشاء تسجيل الاعتراض عند تعديل العلامة',
+          status: 'مفتوح',
+          updated_at: new Date().toISOString(),
+        }).select('*').single();
+        if (createError) return errorResponse('grade-objection-save-failed', 409);
+        objection = createdObjection;
+      }
+      const settingsResult = await supabase.from('teacher_subject_grade_settings')
+        .select('*').eq('subject_id', subjectId).maybeSingle();
+      if (settingsResult.error || !settingsResult.data) return errorResponse('exam-grade-context-not-found', 404);
+      const info = gradeComponents[component];
+      if (!info || settingsResult.data[info.included] !== true) return errorResponse('grade-component-disabled', 400);
+      const maxScore = Number(settingsResult.data[info.ceiling]);
+      if (!Number.isFinite(maxScore) || maxScore <= 0 || resolvedScore > maxScore) {
+        return errorResponse('grade-exceeds-maximum', 400);
+      }
+      const enteredBy = clean(settingsResult.data.teacher_id);
+      if (!enteredBy) return errorResponse('exam-grade-teacher-missing', 409);
+      const currentGradeResult = await supabase.from('teacher_subject_grades')
+        .select('score')
+        .eq('subject_id', subjectId)
+        .eq('student_id', studentId)
+        .eq('component', component)
+        .maybeSingle();
+      if (currentGradeResult.error) return errorResponse('exam-grade-load-failed', 500);
+      const oldScore = currentGradeResult.data?.score === undefined
+        ? null
+        : Number(currentGradeResult.data.score);
+      const { error: gradeError } = await supabase.from('teacher_subject_grades').upsert({
+        subject_id: subjectId,
+        student_id: studentId,
+        component,
+        score: resolvedScore,
+        max_score: maxScore,
+        entered_by: enteredBy,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'subject_id,student_id,component' });
+      if (gradeError) return errorResponse('exam-grade-objection-update-failed', 500);
+      const { error: closeError } = await supabase.from('exam_grade_objections').update({
+        status: 'تم الحل',
+        student_id: studentId,
+        subject_id: subjectId,
+        component,
+        old_score: objection.old_score === null ? oldScore : objection.old_score,
+        requested_score: resolvedScore,
+        resolution_note: resolutionNote,
+        resolved_score: resolvedScore,
+        resolved_by: username,
+        resolved_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq('id', objection.id);
+      if (closeError) return errorResponse('grade-objection-close-failed', 500);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'import-grades') {
+      const rows = Array.isArray(body.rows) ? body.rows as Array<Record<string, unknown>> : [];
+      if (!rows.length || rows.length > 1000) return errorResponse('invalid-grade-import', 400);
+      let updated = 0;
+      for (const row of rows) {
+        const studentId = clean(row.studentId);
+        const subjectId = clean(row.subjectId);
+        const component = clean(row.component) as GradeComponent;
+        const score = Number(row.score);
+        if (!studentId || !subjectId || !Object.prototype.hasOwnProperty.call(gradeComponents, component)
+          || !Number.isFinite(score) || score < 0) return errorResponse('invalid-grade-import-row', 400);
+        const [settingsResult, studentResult] = await Promise.all([
+          supabase.from('teacher_subject_grade_settings').select('*').eq('subject_id', subjectId).maybeSingle(),
+          supabase.from('students').select('"الرقم الجامعي"').eq('الرقم الجامعي', studentId).maybeSingle(),
+        ]);
+        if (settingsResult.error || studentResult.error) return errorResponse('grade-import-load-failed', 500);
+        if (!settingsResult.data || !studentResult.data) return errorResponse('grade-import-context-not-found', 404);
+        const info = gradeComponents[component];
+        if (settingsResult.data[info.included] !== true) return errorResponse('grade-component-disabled', 400);
+        const maxScore = Number(settingsResult.data[info.ceiling]);
+        if (!Number.isFinite(maxScore) || maxScore <= 0 || score > maxScore) return errorResponse('grade-exceeds-maximum', 400);
+        const enteredBy = clean(settingsResult.data.teacher_id);
+        if (!enteredBy) return errorResponse('exam-grade-teacher-missing', 409);
+        const { error } = await supabase.from('teacher_subject_grades').upsert({
+          subject_id: subjectId,
+          student_id: studentId,
+          component,
+          score,
+          max_score: maxScore,
+          entered_by: enteredBy,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'subject_id,student_id,component' });
+        if (error) return errorResponse('grade-import-save-failed', 500);
+        updated += 1;
+      }
+      return NextResponse.json({ success: true, updated });
     }
 
     if (action === 'import-students') {

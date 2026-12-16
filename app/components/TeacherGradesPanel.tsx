@@ -49,6 +49,11 @@ type GradeImportReport = {
   exceeded: Array<{ component: GradeComponent; entries: string[] }>;
   invalid: Array<{ component: GradeComponent; entries: string[] }>;
 };
+type PendingGradeImport = {
+  fileName: string;
+  gradeBatches: Array<{ component: GradeComponent; entries: Array<{ studentId: string; score: number }> }>;
+  rows: Array<{ studentId: string; studentName: string; component: GradeComponent; score: number; maxScore: number }>;
+};
 
 const defaultSettings: GradeSettings = {
   includeCard: true,
@@ -155,6 +160,8 @@ export default function TeacherGradesPanel({
   const [deletingGroup, setDeletingGroup] = useState(false);
   const [editingGrade, setEditingGrade] = useState<{ studentId: string; component: GradeComponent } | null>(null);
   const [gradeImportReport, setGradeImportReport] = useState<GradeImportReport | null>(null);
+  const [pendingGradeImport, setPendingGradeImport] = useState<PendingGradeImport | null>(null);
+  const [approvingGradeImport, setApprovingGradeImport] = useState(false);
   const [notice, setNotice] = useState<{ message: string; type: 'error' | 'success' } | null>(null);
   const [templateComponents, setTemplateComponents] = useState<GradeComponent[] | null>(null);
 
@@ -236,6 +243,8 @@ export default function TeacherGradesPanel({
     setGradeStudentSearch('');
     setScore('');
     setEditingGrade(null);
+    setPendingGradeImport(null);
+    setGradeImportReport(null);
   }, [selectedSubject]);
 
   const settings = settingsBySubject[selectedSubject] ?? defaultSettings;
@@ -769,34 +778,31 @@ export default function TeacherGradesPanel({
         return names.length ? [{ component, names }] : [];
       });
       const unmatched = [...unmatchedIds];
-      const savedGrades: GradeRecord[] = [];
       const gradeBatches = [...entriesByComponent].flatMap(([component, entries]) =>
         entries.size ? [{ component, entries: [...entries].map(([studentId, importedScore]) => ({ studentId, score: importedScore })) }] : []);
-      if (gradeBatches.length) {
-        const result = await request({
-          action: 'bulk-save-grade-sheet',
-          subject: selectedSubject,
-          gradeBatches,
-        });
-        savedGrades.push(...(Array.isArray(result.grades) ? result.grades as GradeRecord[] : []));
-      }
-      setGrades((current) => {
-        const updated = new Map(current.map((grade) => [`${grade.student_id}:${grade.component}:${grade.subject}`, grade]));
-        savedGrades.forEach((grade) => updated.set(`${grade.student_id}:${grade.component}:${grade.subject}`, grade));
-        return [...updated.values()];
-      });
-      setGradeImportReport({ imported: savedGrades.length, missing, unmatched, exceeded, invalid });
+      const pendingRows = gradeBatches.flatMap((batch) => batch.entries.map((entry) => ({
+        studentId: entry.studentId,
+        studentName: roster.get(entry.studentId)?.fullName ?? entry.studentId,
+        component: batch.component,
+        score: entry.score,
+        maxScore: getComponentMaximum(settings, batch.component),
+      })).sort((first, second) =>
+        first.studentName.localeCompare(second.studentName, 'ar', { sensitivity: 'base' })
+        || first.component.localeCompare(second.component)));
+      setPendingGradeImport(pendingRows.length ? { fileName: file.name, gradeBatches, rows: pendingRows } : null);
+      setGradeImportReport({ imported: pendingRows.length, missing, unmatched, exceeded, invalid });
       logGradeActivity('teacher_grades_imported', {
         subject: selectedSubject,
         fileName: file.name,
-        importedCount: savedGrades.length,
+        importedCount: pendingRows.length,
+        status: 'pending_approval',
         components: [...entriesByComponent].filter(([, entries]) => entries.size).map(([component]) => component),
       });
       setNotice({
-        message: savedGrades.length
-          ? `تم تحميل ${savedGrades.length} علامة في ${gradeBatches.length} مكوّناً${missing.length ? `، ويوجد خانات فارغة في ${missing.length} مكوّنات` : ''}.`
-          : 'لم توجد علامات مدخلة في الملف؛ لم يتم حفظ أي علامة.',
-        type: 'success',
+        message: pendingRows.length
+          ? `تم تجهيز ${pendingRows.length} علامة للمراجعة. راجع الجدول ثم وافق للحفظ والنشر.`
+          : 'لم توجد علامات صالحة في الملف.',
+        type: pendingRows.length ? 'success' : 'error',
       });
     } catch (error) {
       logGradeActivity('teacher_grade_import_failed', {
@@ -806,6 +812,44 @@ export default function TeacherGradesPanel({
       setNotice({ message: error instanceof Error ? error.message : 'تعذر قراءة ملف العلامات.', type: 'error' });
     } finally {
       setImportingGrades(false);
+    }
+  };
+
+  const approvePendingGradeImport = async () => {
+    if (!pendingGradeImport || approvingGradeImport) return;
+    setApprovingGradeImport(true);
+    setNotice(null);
+    try {
+      const result = await request({
+        action: 'bulk-save-grade-sheet',
+        subject: selectedSubject,
+        gradeBatches: pendingGradeImport.gradeBatches,
+      });
+      const savedGrades = Array.isArray(result.grades) ? result.grades as GradeRecord[] : [];
+      setGrades((current) => {
+        const updated = new Map(current.map((grade) => [`${grade.student_id}:${grade.component}:${grade.subject}`, grade]));
+        savedGrades.forEach((grade) => updated.set(`${grade.student_id}:${grade.component}:${grade.subject}`, grade));
+        return [...updated.values()];
+      });
+
+      const notificationResult = await request({ action: 'notify-grades', subject: selectedSubject });
+      const notifiedCount = Number(notificationResult.notifiedCount ?? 0);
+      logGradeActivity('teacher_grades_import_approved', {
+        subject: selectedSubject,
+        fileName: pendingGradeImport.fileName,
+        importedCount: savedGrades.length,
+        notifiedCount,
+      });
+      setGradeImportReport((current) => current ? { ...current, imported: savedGrades.length } : null);
+      setPendingGradeImport(null);
+      setNotice({
+        message: `تمت الموافقة وحفظ ${savedGrades.length} علامة ونشرها إلى ${notifiedCount} طالب.`,
+        type: 'success',
+      });
+    } catch (error) {
+      setNotice({ message: error instanceof Error ? error.message : 'تعذر اعتماد ورفع العلامات.', type: 'error' });
+    } finally {
+      setApprovingGradeImport(false);
     }
   };
 
@@ -916,7 +960,7 @@ export default function TeacherGradesPanel({
         {!configured && <p className="teacher-grade-hint">احفظ إعدادات المادة أولاً لتفعيل رفع العلامات.</p>}
         {gradeImportReport && (
           <div className="teacher-grade-import-report" role="status">
-            <strong>تم استيراد {gradeImportReport.imported} علامة.</strong>
+            <strong>{pendingGradeImport ? `توجد ${pendingGradeImport.rows.length} علامة بانتظار الموافقة.` : `تمت معالجة ${gradeImportReport.imported} علامة.`}</strong>
             {gradeImportReport.missing.length > 0 && (
               gradeImportReport.missing.map((item) => (
                 <div key={`missing-${item.component}`}>
@@ -947,6 +991,36 @@ export default function TeacherGradesPanel({
                 </div>
               ))
             )}
+          </div>
+        )}
+        {pendingGradeImport && (
+          <div className="teacher-grade-import-preview">
+            <div className="teacher-panel-heading">
+              <div><h2>مراجعة العلامات قبل الرفع والنشر</h2><p>الملف: {pendingGradeImport.fileName} — العدد: {pendingGradeImport.rows.length}</p></div>
+              <div className="teacher-grade-preview-actions">
+                <button type="button" className="teacher-grade-save-button" onClick={() => void approvePendingGradeImport()} disabled={approvingGradeImport}>
+                  {approvingGradeImport ? 'جارٍ الموافقة والرفع...' : 'موافقة وحفظ ونشر العلامات'}
+                </button>
+                <button type="button" className="teacher-grade-cancel-button" onClick={() => {
+                  setPendingGradeImport(null);
+                  setNotice({ message: 'تم إلغاء رفع العلامات ولم تُحفظ أي علامة.', type: 'success' });
+                }} disabled={approvingGradeImport}>إلغاء الرفع</button>
+              </div>
+            </div>
+            <div className="teacher-table-wrap is-active">
+              <table className="teacher-table">
+                <thead><tr><th>الرقم الجامعي</th><th>اسم الطالب</th><th>نوع العلامة</th><th>العلامة</th><th>السقف</th></tr></thead>
+                <tbody>{pendingGradeImport.rows.map((row) => (
+                  <tr key={`${row.studentId}-${row.component}`}>
+                    <td>{row.studentId}</td>
+                    <td>{row.studentName}</td>
+                    <td>{componentLabels[row.component]}</td>
+                    <td><strong>{row.score}</strong></td>
+                    <td>{row.maxScore}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>

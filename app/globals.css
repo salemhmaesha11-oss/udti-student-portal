@@ -3216,6 +3216,250 @@ a {
   gap: 12px;
 }
 
+.exam-staff-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.exam-staff-sidebar {
+  position: sticky;
+  top: 18px;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(107, 88, 50, 0.14);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.exam-staff-sidebar button {
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: transparent;
+  color: #4d4d4d;
+  text-align: right;
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.exam-staff-sidebar button:hover,
+.exam-staff-sidebar button.active {
+  background: #6b5832;
+  color: #fff;
+}
+
+.exam-staff-content {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.exam-students-table-wrap {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid rgba(107, 88, 50, 0.12);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.exam-students-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 780px;
+}
+
+.exam-students-table th,
+.exam-students-table td {
+  padding: 12px;
+  border-bottom: 1px solid #eee8dc;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.exam-students-table th {
+  background: #f7f4ed;
+  color: #5d4c31;
+  font-size: 0.86rem;
+}
+
+.exam-students-table td strong,
+.exam-students-table td small {
+  display: block;
+}
+
+.exam-students-table td small {
+  margin-top: 3px;
+  color: #777;
+}
+
+.exam-students-table td img,
+.exam-student-avatar-placeholder {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.exam-student-avatar-placeholder {
+  display: grid;
+  place-items: center;
+  background: #eee7d8;
+  color: #6b5832;
+  font-weight: 800;
+}
+
+.exam-status-badge {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #e9f4ec;
+  color: #27713a;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.exam-status-badge.graduated {
+  background: #edf0f7;
+  color: #56627a;
+}
+
+.exam-grade-list-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--page-border);
+  border-radius: 14px;
+  background: var(--page-surface-strong);
+}
+
+.exam-grade-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exam-grade-list-heading h2,
+.exam-grade-list-heading p {
+  margin: 0;
+}
+
+.exam-grade-list-heading p {
+  margin-top: 4px;
+  color: var(--page-text-muted);
+  font-size: 0.88rem;
+}
+
+.exam-grade-filters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.exam-grade-filters label {
+  display: grid;
+  gap: 5px;
+  color: var(--page-text-soft);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.exam-grade-filter-actions {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
+.exam-grade-filters input,
+.exam-grade-filters select,
+.teacher-account-card input,
+.teacher-account-card select,
+.teacher-account-card textarea {
+  min-height: 42px;
+  border: 1px solid var(--page-border);
+  border-radius: 9px;
+  background: var(--page-input-bg, #fff);
+  color: var(--page-text);
+  font-family: inherit;
+}
+
+.exam-grade-table {
+  min-width: 1120px;
+}
+
+@media (max-width: 900px) {
+  .exam-grade-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .exam-grade-list-heading,
+  .exam-grade-filters {
+    align-items: stretch;
+  }
+
+  .exam-grade-list-heading {
+    flex-direction: column;
+  }
+
+  .exam-grade-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+.exam-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exam-edit-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exam-edit-form h2,
+.exam-edit-form .student-directory-actions,
+.exam-edit-form textarea,
+.exam-edit-form > label:nth-last-child(1),
+.exam-edit-form > label:nth-last-child(2) {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .exam-staff-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .exam-staff-sidebar {
+    position: static;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .exam-edit-form {
+    grid-template-columns: 1fr;
+  }
+
+  .exam-edit-form h2,
+  .exam-edit-form .student-directory-actions,
+  .exam-edit-form textarea,
+  .exam-edit-form > label {
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .exam-staff-sidebar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .teacher-account-toolbar {
   display: grid;
   grid-template-columns: minmax(240px, 1fr) auto;
@@ -3817,6 +4061,23 @@ a {
 
 .teacher-grade-import-warning {
   color: #b91c1c;
+}
+
+.teacher-grade-import-preview {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid rgba(107, 88, 50, 0.18);
+  border-radius: 14px;
+  background: rgba(107, 88, 50, 0.04);
+}
+
+.teacher-grade-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 .teacher-grade-delete-tools,
